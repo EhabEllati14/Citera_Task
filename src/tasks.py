@@ -24,6 +24,7 @@ from typing import Iterable, Optional
 
 import pandas as pd
 
+from src.config import RERANK_FEW_SHOT, RERANK_MODEL, RERANK_TOP_K
 from src.load_data import load_products, load_requirements
 from src.matchers import LearnedFusionMatcher
 from src.rerankers import LLMRerankMatcher
@@ -46,10 +47,12 @@ def predict_product_id_hybrid(df: pd.DataFrame) -> Iterable[str]:
 
 
 def build_method2_matcher(labeled: Optional[pd.DataFrame] = None) -> LLMRerankMatcher:
-    """Method 2 (method 1 candidates + LLM listwise reranker); needs an LLM key (LLM_PROVIDER=anthropic|openai)."""
+    """Method 2 (method 1 candidates + LLM listwise reranker); needs ANTHROPIC_API_KEY in .env."""
     from src.llm import make_llm_client  # imported lazily: method 1 must work without the SDK/key
 
-    return LLMRerankMatcher(make_llm_client()).fit(load_products(), labeled)
+    return LLMRerankMatcher(
+        make_llm_client("anthropic", RERANK_MODEL), top_k=RERANK_TOP_K, n_examples=RERANK_FEW_SHOT
+    ).fit(load_products(), labeled)
 
 
 @lru_cache(maxsize=1)
@@ -57,7 +60,12 @@ def _production_method2() -> LLMRerankMatcher:
     from src.llm import make_llm_client
 
     # Reuse the fitted method 1 model as stage 1 instead of fitting a second copy.
-    return LLMRerankMatcher(make_llm_client(), retriever=_production_method1()).fit(
+    return LLMRerankMatcher(
+        make_llm_client("anthropic", RERANK_MODEL),
+        retriever=_production_method1(),
+        top_k=RERANK_TOP_K,
+        n_examples=RERANK_FEW_SHOT,
+    ).fit(
         load_products(), refit_retriever=False
     )
 

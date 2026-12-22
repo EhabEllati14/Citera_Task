@@ -1,0 +1,9 @@
+Held-out test results (n=200):
+
+                                                         accuracy@1  recall@3  recall@5  recall@10  recall@20    mrr  fallback_rate  api_calls  tokens_per_req  cost_usd  sec_per_req
+method 1 (retrieval only)                                     0.520      0.66     0.730      0.795       0.84  0.613            NaN        NaN             NaN       NaN          NaN
+method 2: rerank top-20, no few-shot [claude-haiku-5-5]       0.575      0.73     0.780      0.815       0.84  0.665            0.0        0.0             0.0       0.0        0.003
+method 2: rerank top-20 + 3 few-shot [claude-haiku-5-5]       0.565      0.70     0.765      0.805       0.84  0.650            0.0        0.0             0.0       0.0        0.004
+
+rerank vs stage 1: fixed 32, broke 21; accuracy among rows whose answer is in the top-20: 0.685 (n=168)
+confidence >= 0.8: 52.5% of rows, accuracy 0.857; below: accuracy 0.263

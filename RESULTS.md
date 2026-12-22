@@ -71,3 +71,41 @@ without history (degrades gracefully). **Cons:** no semantic understanding of ne
 
 **Not done / next steps:** dense multilingual embeddings as an extra signal (blocked locally by a
 broken PyTorch install; pluggable as one more `Retriever`), fine-tuned bi-encoder on the labeled pairs.
+
+## Method 2 — Hybrid retrieval + LLM listwise reranker
+
+**Idea.** Method 1 reliably finds the right product *family* (recall@20 = 84 %) but its top-1 choice
+misses size, series, option and "main product vs. cited accessory" decisions. An LLM reads the
+requirement and the top-20 candidates (name + description, referenced by index so ids cannot be
+hallucinated) and returns `{choice, confidence, reason}`. Any API/parsing failure falls back to the
+method 1 top-1, so the system never degrades below method 1.
+
+**Engineering.** Provider-agnostic `LLMClient` interface (Claude and OpenAI implementations),
+schema-enforced JSON (Claude structured outputs), SDK retries, billing errors fail fast, content-
+addressed disk cache (re-runs are free and reproducible), concurrent calls, token/cost accounting.
+The experiment refuses to report a run in which more than 5 % of calls failed.
+
+### Results (same hold-out, n = 200)
+
+| Variant | acc@1 | recall@5 | MRR | cost / 200 req | latency |
+|---|---|---|---|---|---|
+| method 1 (retrieval only) | 0.520 | 0.730 | 0.613 | $0 | ~3 ms |
+| **method 2, claude-haiku-5-5, no few-shot (production)** | **0.575** | **0.780** | **0.665** | **$0.11** | 0.3 s |
+| method 2, claude-haiku-5-5, + 3 few-shot past requirements | 0.565 | 0.765 | 0.650 | $0.12 | 0.3 s |
+
+Model comparison on the same first 20 test rows (`results/method2_model_comparison.csv`):
+claude-haiku-5-5 0.45, claude-opus-5-5 0.45 (method 1: 0.35). Opus would cost ≈ $4.06 per 200
+requests (thinking tokens) vs. $0.11 for Haiku → **Haiku chosen**; the full Opus run was skipped
+to stay within budget, so this comparison is indicative only (n = 20).
+
+**Analysis.**
+- +5.5 pts acc@1 over method 1; the reranker fixed 32 and broke 21 decisions.
+- Ceiling: the right product is in the candidate list for 168/200 rows; among those the LLM picks
+  it 68.5 % of the time. Remaining headroom is split between recall (stage 1) and choice (stage 2).
+- **Calibrated confidence**: confidence ≥ 0.8 on 52.5 % of rows with 85.7 % accuracy, vs. 26 %
+  below. Business use: auto-accept confident matches, route the rest to a human reviewer.
+- Few-shot past requirements did not help (within noise) and cost more tokens → disabled.
+
+**Pros:** biggest accuracy gain per dollar, explainable (a reason per decision), robust fallback,
+calibrated confidence. **Cons:** API dependency and latency (0.3 s vs. 3 ms), small per-request
+cost, bounded by stage-1 recall.

@@ -47,8 +47,9 @@ def main() -> None:
     stage1 = retriever.rank(queries, k=TOP_K)
     rows["method 1 (retrieval only)"] = ranking_metrics([[c.product_id for c in r] for r in stage1], targets)
 
-    variants = [(f"method 2: rerank top-20 + 3 few-shot [{m}]", m, 3) for m in MODELS]
-    variants.insert(1, (f"method 2: rerank top-20, no few-shot [{MODELS[0]}]", MODELS[0], 0))
+    # First variant = production config (its decisions are saved for error analysis).
+    variants = [(f"method 2: rerank top-20, no few-shot [{m}]", m, 0) for m in MODELS]
+    variants.insert(1, (f"method 2: rerank top-20 + 3 few-shot [{MODELS[0]}]", MODELS[0], 3))
     decisions_out = None
     for label, model, n_examples in variants:
         llm = make_llm_client(PROVIDER, model)

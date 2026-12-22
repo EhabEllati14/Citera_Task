@@ -1,0 +1,4 @@
+,accuracy@1,recall@3,recall@5,recall@10,recall@20,mrr,fallback_rate,api_calls,tokens_per_req,cost_usd,sec_per_req
+method 1 (retrieval only),0.52,0.66,0.73,0.795,0.84,0.6134,,,,,
+"method 2: rerank top-20, no few-shot [claude-haiku-5-5]",0.575,0.73,0.78,0.815,0.84,0.6647,0.0,0.0,0.0,0.0,0.003
+method 2: rerank top-20 + 3 few-shot [claude-haiku-5-5],0.565,0.7,0.765,0.805,0.84,0.6497,0.0,0.0,0.0,0.0,0.004
