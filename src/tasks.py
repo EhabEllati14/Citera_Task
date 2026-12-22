@@ -1,8 +1,49 @@
-from typing import Iterable
+"""Deliverables: ``predict_product_id`` functions, one per method.
+
+Every function has the required signature ``(df) -> list[str]``: it takes a
+DataFrame with ``requirement`` and ``requirement_detail`` columns and returns one
+product id per row, in the same order.
+
+Production models are fitted lazily on the full catalog plus *all* labeled
+requirements (the more history, the better) and cached for the process lifetime.
+
+Note on evaluation: because the production model has seen every row of
+``requirements.csv``, scoring it on that same file is optimistic (the history
+retriever finds the answer). Honest numbers come from
+``experiments/method1_hybrid.py``, which fits on a training split only. To
+evaluate any method with ``src.evaluate.evaluate_product_prediction``, fit a
+matcher on the train split and pass its ``predict`` method, e.g.::
+
+    matcher = build_method1_matcher(train)
+    evaluate_product_prediction(test, matcher.predict)
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Iterable, Optional
 
 import pandas as pd
 
+from src.load_data import load_products, load_requirements
+from src.matchers import LearnedFusionMatcher
+
+
+def build_method1_matcher(labeled: Optional[pd.DataFrame] = None) -> LearnedFusionMatcher:
+    """Method 1 (hybrid retrieval + learned fusion) fitted on the catalog and ``labeled`` history."""
+    return LearnedFusionMatcher().fit(load_products(), labeled)
+
+
+@lru_cache(maxsize=1)
+def _production_method1() -> LearnedFusionMatcher:
+    return build_method1_matcher(load_requirements())
+
+
+def predict_product_id_hybrid(df: pd.DataFrame) -> Iterable[str]:
+    """Method 1: hybrid retrieval (BM25 + char TF-IDF + history kNN + codes + dimensions + prior)
+    with a learned (gradient-boosted) fusion of the signals. No LLM, ~ms per requirement."""
+    return _production_method1().predict(df)
+
 
 def predict_product_id(df: pd.DataFrame) -> Iterable[str]:
-    # TODO: implement
-    return []
+    """Default deliverable: the best method so far."""
+    return predict_product_id_hybrid(df)

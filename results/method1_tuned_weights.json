@@ -1,0 +1,9 @@
+{
+  "bm25": 2.0,
+  "char_tfidf": 1.0,
+  "headline": 0.5,
+  "history": 1.5,
+  "code": 3.0,
+  "dimensions": 0.5,
+  "prior": 0.5
+}

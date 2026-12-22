@@ -2,3 +2,5 @@ pandas
 numpy
 matplotlib
 ipython
+scipy
+scikit-learn>=1.3

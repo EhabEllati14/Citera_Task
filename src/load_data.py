@@ -10,9 +10,10 @@ def get_data_path(filename):
 def load_products():
     """Load products data from the dat folder."""
     path = get_data_path('products.csv')
-    return pd.read_csv(path)
+    # product_id is read as text: ids have leading zeros (e.g. "0014220000").
+    return pd.read_csv(path, dtype={'product_id': str})
 
 def load_requirements():
     """Load requirements data from the dat folder."""
     path = get_data_path('requirements.csv')
-    return pd.read_csv(path)
+    return pd.read_csv(path, dtype={'product_id': str})
