@@ -25,9 +25,10 @@ flowchart LR
 
 **Recommendation:** method 2 in production. Its confidence is calibrated (≥ 0.8 → 85.7 %
 accurate on half of the traffic: auto-accept those, send the rest to review), and it falls back
-to method 1 when no API is available. The remaining errors are mostly vendor-neutral texts that
-name no series, plus label inconsistencies, so they need project context, not a bigger model
-(see RESULTS.md → *Next steps*).
+to method 1 when no API is available. The data caps accuracy: identical requirement texts carry different labels
+(82 groups), so no method can exceed 0.898 acc@1, and 16 % of the test rows contradict an identical
+training row. The remaining errors need project context, not a bigger model (see RESULTS.md →
+*Data analysis* and *Next steps*).
 
 ### Repository layout
 
@@ -41,7 +42,7 @@ name no series, plus label inconsistencies, so they need project context, not a 
 | `src/agent.py` | `AgentMatcher`, `CascadeMatcher` (method 3) |
 | `src/tasks.py` | deliverables: `predict_product_id` (method 2), `_hybrid`, `_llm_rerank`, `_agentic` |
 | `src/evaluate.py` | provided accuracy + recall@k, MRR, fixed hold-out, k-fold |
-| `experiments/` | reproducible experiment per method (baselines, tuning, ablations, model comparison) |
+| `experiments/` | data analysis + one reproducible experiment per method (baselines, tuning, ablations, model comparison) |
 | `results/` | metrics, per-row decisions, error files, run logs |
 | `tests/` | 25 unit / contract / regression tests (run in GitHub Actions CI, no API key needed) |
 

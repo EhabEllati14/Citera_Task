@@ -1,0 +1,17 @@
+== Catalog ==
+products: 2180, categories: 12 (Keramik 68 %)
+product_id lengths: [10, 11, 12, 15] (read as text: leading zeros, alphanumeric ids like 45620900A1)
+products sharing an identical description with another product: 328 (variants differ only in name / id suffix, e.g. WonderGliss, HYG)
+
+== Requirements ==
+rows: 1000, distinct target products: 318, targets seen once: 158, most frequent target: 38 rows
+all targets exist in the catalog: True
+missing: requirement 1, requirement_detail 27
+non-breaking spaces in raw file: 3089; median detail length: 323 chars
+exact target id written in the text: 23.6 %
+rows citing more than one catalog id (main product + accessories): 16
+
+== Label consistency (the accuracy ceiling) ==
+groups of identical requirement texts: 131 (302 rows); with conflicting labels: 82 (192 rows)
+max achievable acc@1 on the full data for ANY deterministic method: 0.898
+hold-out: 56 of 200 test rows have an identical text in train; for 32 of them the train label differs (contradiction)
