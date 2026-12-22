@@ -5,6 +5,7 @@ Run from the project root (needs ANTHROPIC_API_KEY in .env):
 
 Same fixed hold-out as methods 1-2. All LLM calls are cached on disk.
 """
+
 from __future__ import annotations
 
 import os
@@ -51,7 +52,9 @@ def main() -> None:
     rows[f"method 2: rerank [{RERANK_MODEL}]"] = ranking_metrics(ids(m2), targets)
 
     # Method 3a: agent alone on every requirement.
-    agent = AgentMatcher(ClaudeAgentBackend(model=AGENT_MODEL), retriever=retriever).fit(products, refit_retriever=False)
+    agent = AgentMatcher(ClaudeAgentBackend(model=AGENT_MODEL), retriever=retriever).fit(
+        products, refit_retriever=False
+    )
     start = time.perf_counter()
     m3a = agent.rank(queries, k=TOP_K)
     elapsed = time.perf_counter() - start
@@ -88,23 +91,32 @@ def main() -> None:
     c_pred = [d.product_id for d in cascade.last_decisions]
     y = list(targets)
     outside = [i for i in range(len(y)) if not in_top20[i]]
+    solved_agent = sum(a_pred[i] == y[i] for i in outside)
+    solved_cascade = sum(c_pred[i] == y[i] for i in outside)
     print(f"\nrows whose answer is NOT in the top-20 (unreachable for methods 1-2): {len(outside)}")
-    print(f"  agent alone solved {sum(a_pred[i] == y[i] for i in outside)}, cascade solved {sum(c_pred[i] == y[i] for i in outside)}")
+    print(f"  agent alone solved {solved_agent}, cascade solved {solved_cascade}")
     for name, pred in (("agent alone", a_pred), ("cascade", c_pred)):
         fixed = sum(p == t and m != t for p, m, t in zip(pred, m2_pred, y))
         broke = sum(p != t and m == t for p, m, t in zip(pred, m2_pred, y))
         print(f"{name} vs method 2: fixed {fixed}, broke {broke}")
     esc = [i for i, e in enumerate(cascade.last_escalated) if e]
-    print(f"escalated rows: method 2 accuracy {sum(m2_pred[i] == y[i] for i in esc) / max(len(esc), 1):.3f} -> "
-          f"cascade {sum(c_pred[i] == y[i] for i in esc) / max(len(esc), 1):.3f} (n={len(esc)})")
+    print(
+        f"escalated rows: method 2 accuracy {sum(m2_pred[i] == y[i] for i in esc) / max(len(esc), 1):.3f} -> "
+        f"cascade {sum(c_pred[i] == y[i] for i in esc) / max(len(esc), 1):.3f} (n={len(esc)})"
+    )
     tools = Counter(call.split("(")[0] for t in traces for call in t.tool_calls)
     print(f"agent tool usage: {dict(tools)}")
 
     RESULTS_DIR.mkdir(exist_ok=True)
     table.round(4).to_csv(RESULTS_DIR / "method3_results.csv")
     test.assign(
-        method2=m2_pred, agent=a_pred, cascade=c_pred, escalated=cascade.last_escalated, in_top20=in_top20,
-        agent_turns=[t.turns for t in traces], agent_tools=[" ; ".join(t.tool_calls) for t in traces],
+        method2=m2_pred,
+        agent=a_pred,
+        cascade=c_pred,
+        escalated=cascade.last_escalated,
+        in_top20=in_top20,
+        agent_turns=[t.turns for t in traces],
+        agent_tools=[" ; ".join(t.tool_calls) for t in traces],
         agent_reason=[t.decision.reason for t in traces],
     ).to_csv(RESULTS_DIR / "method3_decisions.csv", index=False)
 

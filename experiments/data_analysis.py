@@ -4,6 +4,7 @@ Run from the project root:  python -m experiments.data_analysis
 Writes results/data_analysis.txt. Raw CSVs are never modified: all cleaning
 happens in code (src/preprocessing.py), so it applies identically to new data.
 """
+
 from __future__ import annotations
 
 import pandas as pd
@@ -41,6 +42,9 @@ def main() -> None:
         lambda row: isinstance(row["train_labels"], set) and row["product_id"] in row["train_labels"], axis=1
     )
 
+    id_in_text = 100 * sum(y in t for y, t in zip(requirements["product_id"], text)) / len(requirements)
+    conflicts = dup[dup["nunique"] > 1]
+
     lines = [
         "== Catalog ==",
         f"products: {len(products)}, categories: {products['category'].nunique()} "
@@ -58,13 +62,13 @@ def main() -> None:
         f"requirement_detail {requirements['requirement_detail'].isna().sum()}",
         f"non-breaking spaces in raw file: {raw.count(chr(160))}; median detail length: "
         f"{int(requirements['requirement_detail'].fillna('').str.len().median())} chars",
-        f"exact target id written in the text: {100 * sum(y in t for y, t in zip(requirements['product_id'], text)) / len(requirements):.1f} %",
+        f"exact target id written in the text: {id_in_text:.1f} %",
         f"rows citing more than one catalog id (main product + accessories): "
         f"{sum(len([c for c in extract_codes(t) if c in ids]) > 1 for t in text)}",
         "",
         "== Label consistency (the accuracy ceiling) ==",
         f"groups of identical requirement texts: {len(dup)} ({int(dup['size'].sum())} rows); "
-        f"with conflicting labels: {int((dup['nunique'] > 1).sum())} ({int(dup[dup['nunique'] > 1]['size'].sum())} rows)",
+        f"with conflicting labels: {len(conflicts)} ({int(conflicts['size'].sum())} rows)",
         f"max achievable acc@1 on the full data for ANY deterministic method: {accuracy_ceiling(requirements):.3f}",
         f"hold-out: {int(seen.sum())} of {len(test)} test rows have an identical text in train; "
         f"for {int(contradicted.sum())} of them the train label differs (contradiction)",

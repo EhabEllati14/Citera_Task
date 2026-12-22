@@ -3,6 +3,7 @@
 Fits method 1 on the fixed training split only and scores the hold-out split with
 the provided, unmodified evaluator. Fails if a change silently degrades accuracy.
 """
+
 from __future__ import annotations
 
 import unittest

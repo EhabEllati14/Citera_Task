@@ -8,17 +8,18 @@ Protocol (leakage-free):
    the history index of each fold is built from that fold's training rows only.
 3. Final model fit on the full training part, evaluated once on the 20% test.
 """
+
 from __future__ import annotations
 
 import json
 import time
+from collections.abc import Callable
 from dataclasses import replace
-from typing import Callable
 
 import numpy as np
 import pandas as pd
 
-from src.config import RESULTS_DIR, HybridWeights, RetrievalConfig
+from src.config import RESULTS_DIR, HybridWeights
 from src.evaluate import holdout_split, kfold_splits, ranking_metrics
 from src.load_data import load_products, load_requirements
 from src.matchers import HybridMatcher, LearnedFusionMatcher, ProductMatcher
@@ -140,7 +141,7 @@ def main() -> None:
 
     table = pd.DataFrame(rows).T[["accuracy@1", "recall@3", "recall@5", "recall@10", "recall@20", "mrr"]]
     pd.set_option("display.width", 200)
-    print("\nHeld-out test results (n=%d):\n" % len(test))
+    print(f"\nHeld-out test results (n={len(test)}):\n")
     print(table.round(3).to_string())
 
     # --- 6) Robustness check: 5-fold CV over all 1000 labeled rows (less noisy than n=200).
@@ -162,9 +163,9 @@ def main() -> None:
     errors = test.assign(pred=[ids[0] for ids in final_ids])
     errors = errors[errors["pred"] != errors["product_id"]]
     name_of = products.set_index("product_id")["name"]
-    errors = errors.assign(
-        true_name=errors["product_id"].map(name_of), pred_name=errors["pred"].map(name_of)
-    )[["requirement", "product_id", "true_name", "pred", "pred_name"]]
+    errors = errors.assign(true_name=errors["product_id"].map(name_of), pred_name=errors["pred"].map(name_of))[
+        ["requirement", "product_id", "true_name", "pred", "pred_name"]
+    ]
 
     RESULTS_DIR.mkdir(exist_ok=True)
     table.round(4).to_csv(RESULTS_DIR / "method1_results.csv")

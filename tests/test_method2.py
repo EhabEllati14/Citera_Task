@@ -1,9 +1,11 @@
 """Unit tests for the LLM reranker (method 2) with an injected fake LLM: no network, no key."""
+
 from __future__ import annotations
 
 import re
 import unittest
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 
 import pandas as pd
 
@@ -23,7 +25,7 @@ class FakeLLM(LLMClient):
         self.responder = responder
         self.prompts: list[str] = []
 
-    def complete_json(self, system: str, user: str, schema: Optional[dict] = None) -> dict[str, Any]:
+    def complete_json(self, system: str, user: str, schema: dict | None = None) -> dict[str, Any]:
         self.prompts.append(user)
         self.usage.add()
         result = self.responder(user)

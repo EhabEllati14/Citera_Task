@@ -4,11 +4,12 @@
 (Template Method: subclasses implement ``rank``; ``predict`` is shared). Methods
 2 and 3 reuse ``HybridMatcher.rank`` as their candidate generator.
 """
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -38,7 +39,7 @@ class ProductMatcher(ABC):
     """Common interface: fit on the catalog (+ history), then rank / predict."""
 
     @abstractmethod
-    def fit(self, products: pd.DataFrame, labeled: Optional[pd.DataFrame] = None) -> "ProductMatcher":
+    def fit(self, products: pd.DataFrame, labeled: pd.DataFrame | None = None) -> ProductMatcher:
         """Index the catalog; ``labeled`` = past requirements with ``product_id`` (training data only)."""
 
     @abstractmethod
@@ -63,16 +64,16 @@ class HybridMatcher(ProductMatcher):
 
     def __init__(
         self,
-        config: RetrievalConfig = RetrievalConfig(),
-        retrievers: Optional[Sequence[Retriever]] = None,
-        weights: Optional[HybridWeights] = None,
+        config: RetrievalConfig | None = None,
+        retrievers: Sequence[Retriever] | None = None,
+        weights: HybridWeights | None = None,
     ) -> None:
-        self.config = config
-        self.retrievers: list[Retriever] = list(retrievers) if retrievers else default_retrievers(config)
-        self.weights: HybridWeights = weights or config.weights
-        self._product_ids: Optional[np.ndarray] = None
+        self.config = config or RetrievalConfig()
+        self.retrievers: list[Retriever] = list(retrievers) if retrievers else default_retrievers(self.config)
+        self.weights: HybridWeights = weights or self.config.weights
+        self._product_ids: np.ndarray | None = None
 
-    def fit(self, products: pd.DataFrame, labeled: Optional[pd.DataFrame] = None) -> "HybridMatcher":
+    def fit(self, products: pd.DataFrame, labeled: pd.DataFrame | None = None) -> HybridMatcher:
         products = products.reset_index(drop=True)
         if products["product_id"].duplicated().any():
             raise ValueError("Catalog contains duplicate product_id values.")
@@ -97,7 +98,7 @@ class HybridMatcher(ProductMatcher):
     def fuse(signals: dict[str, np.ndarray], weights: HybridWeights) -> np.ndarray:
         """Weighted sum of the signal matrices (signals without a weight are ignored)."""
         weight_of = weights.as_dict()
-        fused: Optional[np.ndarray] = None
+        fused: np.ndarray | None = None
         for name, scores in signals.items():
             w = weight_of.get(name, 0.0)
             if w == 0.0:
@@ -140,25 +141,23 @@ class LearnedFusionMatcher(ProductMatcher):
 
     def __init__(
         self,
-        config: RetrievalConfig = RetrievalConfig(),
+        config: RetrievalConfig | None = None,
         n_candidates: int = 50,
         n_folds: int = 5,
         seed: int = 42,
         batch_size: int = 256,
     ) -> None:
-        self.config = config
+        self.config = config or RetrievalConfig()
         self.batch_size = batch_size
         self.n_candidates = n_candidates
         self.n_folds = n_folds
         self.seed = seed
-        self.base = HybridMatcher(config)
+        self.base = HybridMatcher(self.config)
         self._model = None
         self._signal_names: list[str] = []
 
     # ---- feature engineering -------------------------------------------------
-    def _features(
-        self, signals: dict[str, np.ndarray], fused: np.ndarray, cand_cols: np.ndarray
-    ) -> np.ndarray:
+    def _features(self, signals: dict[str, np.ndarray], fused: np.ndarray, cand_cols: np.ndarray) -> np.ndarray:
         """Feature tensor of shape (n_queries, n_candidates, n_features)."""
         rows = np.arange(cand_cols.shape[0])[:, None]
         blocks = []
@@ -170,8 +169,14 @@ class LearnedFusionMatcher(ProductMatcher):
             rank = (s[:, None, :] > cand[:, :, None]).sum(axis=2) + 1
             blocks += [cand, best - cand, np.log1p(rank)]
         f_cand = fused[rows, cand_cols]
-        blocks += [f_cand, fused.max(axis=1, keepdims=True) - f_cand, np.log1p(np.argsort(np.argsort(-f_cand, axis=1), axis=1))]
-        n_codes = (signals["code"] > 0).sum(axis=1, keepdims=True) if "code" in signals else np.zeros_like(f_cand[:, :1])
+        blocks += [
+            f_cand,
+            fused.max(axis=1, keepdims=True) - f_cand,
+            np.log1p(np.argsort(np.argsort(-f_cand, axis=1), axis=1)),
+        ]
+        n_codes = (
+            (signals["code"] > 0).sum(axis=1, keepdims=True) if "code" in signals else np.zeros_like(f_cand[:, :1])
+        )
         blocks.append(np.broadcast_to(n_codes, f_cand.shape))
         return np.stack([np.broadcast_to(b, f_cand.shape) for b in blocks], axis=2).astype(np.float32)
 
@@ -183,7 +188,7 @@ class LearnedFusionMatcher(ProductMatcher):
         return signals, fused, cand_cols
 
     # ---- ProductMatcher API --------------------------------------------------
-    def fit(self, products: pd.DataFrame, labeled: Optional[pd.DataFrame] = None) -> "LearnedFusionMatcher":
+    def fit(self, products: pd.DataFrame, labeled: pd.DataFrame | None = None) -> LearnedFusionMatcher:
         from sklearn.ensemble import HistGradientBoostingClassifier
         from sklearn.model_selection import KFold
 
@@ -233,7 +238,4 @@ class LearnedFusionMatcher(ProductMatcher):
         ids = self.base.product_ids
         k = min(k, cand_cols.shape[1])
         order = np.argsort(-proba, axis=1, kind="stable")[:, :k]
-        return [
-            [Candidate(str(ids[cand_cols[q, j]]), float(proba[q, j])) for j in order[q]]
-            for q in range(len(df))
-        ]
+        return [[Candidate(str(ids[cand_cols[q, j]]), float(proba[q, j])) for j in order[q]] for q in range(len(df))]

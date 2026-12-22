@@ -12,10 +12,10 @@ Contract shared by all retrievers:
 Everything is vectorised with sparse matrices: one query batch costs a single
 sparse matrix product per retriever.
 """
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -54,7 +54,7 @@ class Retriever(ABC):
         self._n_products: int = 0
 
     @abstractmethod
-    def fit(self, products: pd.DataFrame, labeled: Optional[pd.DataFrame] = None) -> "Retriever":
+    def fit(self, products: pd.DataFrame, labeled: pd.DataFrame | None = None) -> Retriever:
         """Build the index over ``products`` (and optionally labeled history)."""
 
     @abstractmethod
@@ -75,9 +75,9 @@ class BM25Retriever(Retriever):
         super().__init__()
         self.k1, self.b = k1, b
         self._vectorizer = CountVectorizer(analyzer=tokenize)
-        self._weights: Optional[sparse.csr_matrix] = None  # (n_products, vocab)
+        self._weights: sparse.csr_matrix | None = None  # (n_products, vocab)
 
-    def fit(self, products: pd.DataFrame, labeled: Optional[pd.DataFrame] = None) -> "BM25Retriever":
+    def fit(self, products: pd.DataFrame, labeled: pd.DataFrame | None = None) -> BM25Retriever:
         tf = self._vectorizer.fit_transform(product_text(products)).tocsr().astype(np.float32)
         n_docs = tf.shape[0]
         doc_freq = np.bincount(tf.indices, minlength=tf.shape[1])
@@ -116,14 +116,14 @@ class CharTfidfRetriever(Retriever):
         self.query_field = query_field
         self.name = "char_tfidf" if query_field == "full" else "headline"
         self._vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=ngram_range, sublinear_tf=True)
-        self._doc_matrix: Optional[sparse.csr_matrix] = None
+        self._doc_matrix: sparse.csr_matrix | None = None
 
     def _queries(self, df: pd.DataFrame) -> list[str]:
         if self.query_field == "headline":
             return [expand_abbreviations(normalize_text(t)) for t in df["requirement"].fillna("")]
         return _normalized_requirements(df)
 
-    def fit(self, products: pd.DataFrame, labeled: Optional[pd.DataFrame] = None) -> "CharTfidfRetriever":
+    def fit(self, products: pd.DataFrame, labeled: pd.DataFrame | None = None) -> CharTfidfRetriever:
         if self.query_field == "headline":
             docs = products["name"].map(normalize_text).map(expand_abbreviations)
         else:
@@ -152,11 +152,11 @@ class HistoryRetriever(Retriever):
         super().__init__()
         self.top_k = top_k
         self._vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=ngram_range, sublinear_tf=True)
-        self._history_matrix: Optional[sparse.csr_matrix] = None
-        self._history_cols: Optional[np.ndarray] = None  # product column of each past requirement
-        self._history_rows: Optional[pd.DataFrame] = None  # the labeled rows themselves (for few-shot)
+        self._history_matrix: sparse.csr_matrix | None = None
+        self._history_cols: np.ndarray | None = None  # product column of each past requirement
+        self._history_rows: pd.DataFrame | None = None  # the labeled rows themselves (for few-shot)
 
-    def fit(self, products: pd.DataFrame, labeled: Optional[pd.DataFrame] = None) -> "HistoryRetriever":
+    def fit(self, products: pd.DataFrame, labeled: pd.DataFrame | None = None) -> HistoryRetriever:
         self._n_products = len(products)
         if labeled is None or labeled.empty:
             self._history_matrix = None
@@ -207,7 +207,7 @@ class CodeRetriever(Retriever):
         self._col_of: dict[str, int] = {}
         self._sorted_ids: list[str] = []
 
-    def fit(self, products: pd.DataFrame, labeled: Optional[pd.DataFrame] = None) -> "CodeRetriever":
+    def fit(self, products: pd.DataFrame, labeled: pd.DataFrame | None = None) -> CodeRetriever:
         ids = products["product_id"].astype(str).str.upper().tolist()
         self._col_of = {pid: i for i, pid in enumerate(ids)}
         self._sorted_ids = sorted(ids)
@@ -232,10 +232,10 @@ class DimensionRetriever(Retriever):
     def __init__(self) -> None:
         super().__init__()
         self._vectorizer = CountVectorizer(analyzer=sorted, binary=True)
-        self._product_dims: Optional[sparse.csr_matrix] = None
-        self._dims_per_product: Optional[np.ndarray] = None
+        self._product_dims: sparse.csr_matrix | None = None
+        self._dims_per_product: np.ndarray | None = None
 
-    def fit(self, products: pd.DataFrame, labeled: Optional[pd.DataFrame] = None) -> "DimensionRetriever":
+    def fit(self, products: pd.DataFrame, labeled: pd.DataFrame | None = None) -> DimensionRetriever:
         dims = (products["name"].fillna("") + " " + products["description"].fillna("")).map(extract_dimensions)
         self._product_dims = self._vectorizer.fit_transform(dims).astype(np.float32)
         self._dims_per_product = np.asarray(self._product_dims.sum(axis=1)).ravel()
@@ -261,9 +261,9 @@ class PopularityPrior(Retriever):
 
     def __init__(self) -> None:
         super().__init__()
-        self._prior: Optional[np.ndarray] = None
+        self._prior: np.ndarray | None = None
 
-    def fit(self, products: pd.DataFrame, labeled: Optional[pd.DataFrame] = None) -> "PopularityPrior":
+    def fit(self, products: pd.DataFrame, labeled: pd.DataFrame | None = None) -> PopularityPrior:
         self._n_products = len(products)
         counts = np.zeros(self._n_products, dtype=np.float32)
         if labeled is not None and not labeled.empty:

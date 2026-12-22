@@ -1,0 +1,25 @@
+[project]
+name = "citera-product-matching"
+version = "1.0.0"
+description = "Matching German tender requirements to Duravit catalog products"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["visualization", "__MACOSX"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["B905"]  # zip() over same-length sequences built in the same scope
+
+[tool.ruff.lint.isort]
+known-first-party = ["src", "experiments", "tests"]
+
+[tool.ruff.format]
+# Provided challenge files keep their original style (minimal diff to the given code).
+exclude = ["src/load_data.py", "src/evaluate.py"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/evaluate.py" = ["E501", "E402", "I001", "UP035"]  # provided code + appended section
+"src/load_data.py" = ["I001"]

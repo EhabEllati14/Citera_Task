@@ -13,12 +13,12 @@ Design choices:
   invent product ids; any invalid answer falls back to the retrieval top-1.
 * Calls run concurrently; failures never break a batch (graceful fallback).
 """
+
 from __future__ import annotations
 
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import Optional
 
 import pandas as pd
 
@@ -75,7 +75,7 @@ class LLMRerankMatcher(ProductMatcher):
     def __init__(
         self,
         llm: LLMClient,
-        retriever: Optional[LearnedFusionMatcher] = None,
+        retriever: LearnedFusionMatcher | None = None,
         top_k: int = 20,
         n_examples: int = 3,
         max_workers: int = 8,
@@ -85,12 +85,12 @@ class LLMRerankMatcher(ProductMatcher):
         self.top_k = top_k
         self.n_examples = n_examples
         self.max_workers = max_workers
-        self._products: Optional[pd.DataFrame] = None
+        self._products: pd.DataFrame | None = None
         self.last_decisions: list[RerankDecision] = []
 
     def fit(
-        self, products: pd.DataFrame, labeled: Optional[pd.DataFrame] = None, refit_retriever: bool = True
-    ) -> "LLMRerankMatcher":
+        self, products: pd.DataFrame, labeled: pd.DataFrame | None = None, refit_retriever: bool = True
+    ) -> LLMRerankMatcher:
         """Index the catalog; pass ``refit_retriever=False`` to reuse an already fitted retriever."""
         self._products = products.set_index("product_id")
         if refit_retriever:
@@ -98,7 +98,7 @@ class LLMRerankMatcher(ProductMatcher):
         return self
 
     # ---- prompt construction --------------------------------------------------
-    def _history(self) -> Optional[HistoryRetriever]:
+    def _history(self) -> HistoryRetriever | None:
         for r in self.retriever.base.retrievers:
             if isinstance(r, HistoryRetriever):
                 return r
@@ -115,7 +115,9 @@ class LLMRerankMatcher(ProductMatcher):
         if self.n_examples and not examples.empty:
             parts.append("Similar past requirements and the product chosen for them:")
             for _, ex in examples.iterrows():
-                parts.append(f"- \"{str(ex['requirement']).strip()[:150]}\" -> {self._products.loc[ex['product_id'], 'name']}")
+                parts.append(
+                    f'- "{str(ex["requirement"]).strip()[:150]}" -> {self._products.loc[ex["product_id"], "name"]}'
+                )
             parts.append("")
         parts.append(f"REQUIREMENT HEADLINE: {headline}")
         parts.append(f"REQUIREMENT DETAIL: {detail}")

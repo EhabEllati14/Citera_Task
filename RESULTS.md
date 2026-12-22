@@ -118,10 +118,11 @@ The experiment refuses to report a run in which more than 5 % of calls failed.
 | **method 2, claude-haiku-5-5, no few-shot (production)** | **0.575** | **0.780** | **0.665** | **$0.11** | 0.3 s |
 | method 2, claude-haiku-5-5, + 3 few-shot past requirements | 0.565 | 0.765 | 0.650 | $0.12 | 0.3 s |
 
-Model comparison on the same first 20 test rows (`results/method2_model_comparison.csv`):
-claude-haiku-5-5 0.45, claude-opus-5-5 0.45 (method 1: 0.35). Opus would cost ≈ $4.06 per 200
-requests (thinking tokens) vs. $0.11 for Haiku → **Haiku chosen**; the full Opus run was skipped
-to stay within budget, so this comparison is indicative only (n = 20).
+| method 2, claude-opus-5-5, no few-shot | 0.600 | 0.770 | 0.676 | ≈ $4.06 | 0.4 s |
+
+Model choice (`results/method2_model_comparison.csv`): Opus 5.5 is +2.5 points over Haiku 5.5 on
+the same 200 rows — inside the ±3.5-point noise of this test set — at ~35x the cost ($203 vs. $5.50
+per 10,000 requests). **Haiku chosen**; Opus is the option if accuracy is worth that price.
 
 **Analysis.**
 - +5.5 pts acc@1 over method 1; the reranker fixed 32 and broke 21 decisions.

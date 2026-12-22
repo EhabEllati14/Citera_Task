@@ -18,7 +18,11 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements.txt ruff
+      - name: Lint and format check (ruff)
+        run: |
+          ruff check src experiments tests
+          ruff format --check src experiments tests
       - name: Byte-compile all sources
         run: python -m compileall -q src experiments tests
       - name: Unit tests + accuracy regression gate

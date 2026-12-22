@@ -17,6 +17,7 @@ The tool loop is written by hand (not the SDK tool runner) to keep explicit
 control: a turn cap, answer validation, cost accounting and safe fallbacks.
 The LLM backend is injected (``AgentBackend``), so tests use a scripted fake.
 """
+
 from __future__ import annotations
 
 import json
@@ -24,7 +25,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional, Protocol
+from typing import Any, Protocol
 
 import pandas as pd
 
@@ -68,7 +69,7 @@ _TOOLS: list[dict[str, Any]] = [
     {
         "name": "filter_catalog",
         "description": "Products whose name or description contains ALL keywords (case-insensitive, "
-        "umlauts folded). Returns up to 15 products (id | name). Example: [\"d-code\", \"wand-wc\"].",
+        'umlauts folded). Returns up to 15 products (id | name). Example: ["d-code", "wand-wc"].',
         "input_schema": {
             "type": "object",
             "properties": {"keywords": {"type": "array", "items": {"type": "string"}}},
@@ -198,10 +199,10 @@ class AgentMatcher(ProductMatcher):
     def __init__(
         self,
         backend: AgentBackend,
-        retriever: Optional[LearnedFusionMatcher] = None,
+        retriever: LearnedFusionMatcher | None = None,
         max_turns: int = 6,
         max_workers: int = 6,
-        cache_dir: Optional[Path] = CACHE_DIR,
+        cache_dir: Path | None = CACHE_DIR,
     ) -> None:
         self.backend = backend
         self.retriever = retriever or LearnedFusionMatcher()
@@ -209,18 +210,18 @@ class AgentMatcher(ProductMatcher):
         self.max_workers = max_workers
         self.usage = UsageTracker()
         self._cache = JsonDiskCache(cache_dir)
-        self._tools: Optional[CatalogTools] = None
+        self._tools: CatalogTools | None = None
         self.last_traces: list[AgentTrace] = []
 
     def fit(
-        self, products: pd.DataFrame, labeled: Optional[pd.DataFrame] = None, refit_retriever: bool = True
-    ) -> "AgentMatcher":
+        self, products: pd.DataFrame, labeled: pd.DataFrame | None = None, refit_retriever: bool = True
+    ) -> AgentMatcher:
         if refit_retriever:
             self.retriever.fit(products, labeled)
         self._tools = CatalogTools(products, self.retriever)
         return self
 
-    def _initial_message(self, requirement: pd.Series, shortlist: list[Candidate], hint: Optional[str]) -> str:
+    def _initial_message(self, requirement: pd.Series, shortlist: list[Candidate], hint: str | None) -> str:
         headline = str(requirement.get("requirement") or "").strip()
         detail = str(requirement.get("requirement_detail") or "").strip()[:_MAX_DETAIL_CHARS]
         lines = [f"REQUIREMENT HEADLINE: {headline}", f"REQUIREMENT DETAIL: {detail}", "", "SHORTLIST (retrieval):"]
@@ -229,7 +230,7 @@ class AgentMatcher(ProductMatcher):
             lines += ["", f"NOTE: {hint}"]
         return "\n".join(lines)
 
-    def run_one(self, requirement: pd.Series, shortlist: list[Candidate], hint: Optional[str] = None) -> AgentTrace:
+    def run_one(self, requirement: pd.Series, shortlist: list[Candidate], hint: str | None = None) -> AgentTrace:
         """Run the tool loop for one requirement; never raises (falls back to the shortlist top-1)."""
         fallback = RerankDecision(shortlist[0].product_id, 0.0, "fallback: retrieval top-1", True)
         first = self._initial_message(requirement, shortlist, hint)
@@ -241,7 +242,7 @@ class AgentMatcher(ProductMatcher):
 
         messages: list[dict] = [{"role": "user", "content": first}]
         tool_calls: list[str] = []
-        decision: Optional[RerankDecision] = None
+        decision: RerankDecision | None = None
         turns = 0
         try:
             for turns in range(1, self.max_turns + 1):
@@ -258,7 +259,10 @@ class AgentMatcher(ProductMatcher):
                         pid = str(use.input.get("product_id", "")).strip()
                         if pid in self._tools.products.index:
                             decision = RerankDecision(
-                                pid, float(use.input.get("confidence", 0.0)), str(use.input.get("reason", ""))[:200], False
+                                pid,
+                                float(use.input.get("confidence", 0.0)),
+                                str(use.input.get("reason", ""))[:200],
+                                False,
                             )
                             break
                         output = f"Unknown product_id {pid!r}: submit an id from the catalog."
@@ -279,7 +283,7 @@ class AgentMatcher(ProductMatcher):
             self._cache.put({"decision": decision.__dict__, "tool_calls": tool_calls, "turns": turns}, *key)
         return trace
 
-    def run_many(self, df: pd.DataFrame, hints: Optional[list[Optional[str]]] = None) -> list[AgentTrace]:
+    def run_many(self, df: pd.DataFrame, hints: list[str | None] | None = None) -> list[AgentTrace]:
         shortlists = self.retriever.rank(df, k=_SHORTLIST_K)
         hints = hints or [None] * len(df)
         with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
@@ -305,7 +309,7 @@ class CascadeMatcher(ProductMatcher):
         self.last_escalated: list[bool] = []
         self.last_decisions: list[RerankDecision] = []
 
-    def fit(self, products: pd.DataFrame, labeled: Optional[pd.DataFrame] = None) -> "CascadeMatcher":
+    def fit(self, products: pd.DataFrame, labeled: pd.DataFrame | None = None) -> CascadeMatcher:
         self.reranker.fit(products, labeled)  # fits the shared retriever once
         self.agent.retriever = self.reranker.retriever
         self.agent.fit(products, refit_retriever=False)

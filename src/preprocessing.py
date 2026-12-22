@@ -3,6 +3,7 @@
 All functions are pure and deterministic, so they are trivially testable and
 safe to call on any new requirement data.
 """
+
 from __future__ import annotations
 
 import re
