@@ -74,6 +74,8 @@ A fair comparison was the first thing I built, before any model:
   the learned ranker, weight tuning) is fit on the 800 training rows only, and the learned ranker's
   own training data is produced out-of-fold. Without this, a test requirement would simply find its
   own label in the history and the accuracy would be inflated.
+  Measured: the provided `evaluate_product_prediction` on the full file gives 0.803 for the
+  production method 1 against 0.520 held-out, a 28-point gap that is entirely memorisation.
 - **Metrics:** top-1 accuracy (the task metric), recall@k (is the right product in the top k — the
   upper bound for anything that reranks those k), MRR, plus cost and latency per request.
 - **Robustness:** a 5-fold cross-validation over all 1,000 rows for method 1, because 200 test rows

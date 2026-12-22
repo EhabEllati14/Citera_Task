@@ -91,6 +91,16 @@ method 1 directly without attempting any API call. Accuracy figures are fraction
 repository (0.575 = 57.5 %); note that the provided `evaluate.py` docstring calls its return
 value a percentage, but it returns a fraction.
 
+### Running the provided evaluator
+
+`evaluate_product_prediction(load_requirements(), predict_product_id_hybrid)` returns **0.803**.
+That number is in-sample: the production model is fitted on all 1,000 labelled rows, so each
+requirement finds its own answer in the history signal. The honest figure is the held-out one,
+**0.520** for method 1 and **0.575** for method 2 (`experiments/method1_hybrid.py`,
+`experiments/method2_rerank.py`), where the history only contains training rows. Running the
+default `predict_product_id` (method 2) on the full file makes about 1,000 LLM calls (roughly
+$0.55 on `claude-haiku-5-5`); only the 200 hold-out rows are cached.
+
 ## Repository layout
 
 | Path | What is in it |
