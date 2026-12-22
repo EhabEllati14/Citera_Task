@@ -24,7 +24,14 @@ from typing import Iterable, Optional
 
 import pandas as pd
 
-from src.config import RERANK_FEW_SHOT, RERANK_MODEL, RERANK_TOP_K
+from src.config import (
+    AGENT_MAX_TURNS,
+    AGENT_MODEL,
+    CASCADE_THRESHOLD,
+    RERANK_FEW_SHOT,
+    RERANK_MODEL,
+    RERANK_TOP_K,
+)
 from src.load_data import load_products, load_requirements
 from src.matchers import LearnedFusionMatcher
 from src.rerankers import LLMRerankMatcher
@@ -77,6 +84,27 @@ def predict_product_id_llm_rerank(df: pd.DataFrame) -> Iterable[str]:
     return _production_method2().predict(df)
 
 
+@lru_cache(maxsize=1)
+def _production_method3():
+    from src.agent import AgentMatcher, CascadeMatcher, ClaudeAgentBackend
+
+    # Shares the fitted method 1 retriever and the method 2 reranker (and its cache).
+    reranker = _production_method2()
+    agent = AgentMatcher(
+        ClaudeAgentBackend(model=AGENT_MODEL), retriever=reranker.retriever, max_turns=AGENT_MAX_TURNS
+    ).fit(load_products(), refit_retriever=False)
+    return CascadeMatcher(reranker, agent, threshold=CASCADE_THRESHOLD)
+
+
+def predict_product_id_agentic(df: pd.DataFrame) -> Iterable[str]:
+    """Method 3: method 2 answers; requirements with confidence < 0.8 are escalated to a
+    tool-using agent (catalog search, keyword filter, product lookup) that may pick
+    products outside the retrieved shortlist. Capped at 6 turns, falls back safely."""
+    return _production_method3().predict(df)
+
+
 def predict_product_id(df: pd.DataFrame) -> Iterable[str]:
-    """Default deliverable: the best method so far."""
-    return predict_product_id_hybrid(df)
+    """Default deliverable: method 2 — the best accuracy per dollar on the hold-out
+    (0.575 acc@1 vs 0.520 for method 1 and 0.570 for method 3, at $0.11 / 200 requests).
+    Without an API key or network it degrades to method 1 answers (per-call fallback)."""
+    return predict_product_id_llm_rerank(df)

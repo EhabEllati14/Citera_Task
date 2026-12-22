@@ -1,0 +1,14 @@
+Held-out test results (n=200):
+
+                                                         accuracy@1  recall@3  recall@5  recall@10  recall@20    mrr  fallback_rate  avg_turns  cost_usd  sec_per_req  escalation_rate
+method 1 (retrieval only)                                     0.520     0.660      0.73      0.795      0.840  0.613            NaN        NaN       NaN          NaN              NaN
+method 2: rerank [claude-haiku-5-5]                           0.575     0.730      0.78      0.815      0.840  0.665            NaN        NaN       NaN          NaN              NaN
+method 3a: agent alone [claude-haiku-5-5]                     0.570     0.725      0.77      0.805      0.845  0.659            0.0       1.84     0.205         0.79              NaN
+method 3b: cascade m2 -> agent if conf<0.8 (production)       0.570     0.740      0.79      0.820      0.845  0.661            NaN        NaN     0.142          NaN            0.475
+
+rows whose answer is NOT in the top-20 (unreachable for methods 1-2): 32
+  agent alone solved 2, cascade solved 1
+agent alone vs method 2: fixed 7, broke 8
+cascade vs method 2: fixed 3, broke 4
+escalated rows: method 2 accuracy 0.263 -> cascade 0.253 (n=95)
+agent tool usage: {'submit_answer': 200, 'search_catalog': 89, 'filter_catalog': 54, 'get_product': 142}

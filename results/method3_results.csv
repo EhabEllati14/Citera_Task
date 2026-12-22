@@ -1,0 +1,5 @@
+,accuracy@1,recall@3,recall@5,recall@10,recall@20,mrr,fallback_rate,avg_turns,cost_usd,sec_per_req,escalation_rate
+method 1 (retrieval only),0.52,0.66,0.73,0.795,0.84,0.6134,,,,,
+method 2: rerank [claude-haiku-5-5],0.575,0.73,0.78,0.815,0.84,0.6647,,,,,
+method 3a: agent alone [claude-haiku-5-5],0.57,0.725,0.77,0.805,0.845,0.6594,0.0,1.84,0.2047,0.79,
+method 3b: cascade m2 -> agent if conf<0.8 (production),0.57,0.74,0.79,0.82,0.845,0.6614,,,0.1425,,0.475

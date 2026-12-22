@@ -71,6 +71,13 @@ RERANK_TOP_K: int = 20
 RERANK_FEW_SHOT: int = 0  # few-shot examples did not help (0.560 with 3 vs 0.575 without)
 
 
+# Method 3 (experiments/method3_agent.py): agent model and cascade threshold.
+# Sonnet 5.5 as agent on 20 escalated rows: 0.35 vs Haiku 0.40 at ~20x the cost -> Haiku.
+AGENT_MODEL: str = "claude-haiku-5-5"
+AGENT_MAX_TURNS: int = 6
+CASCADE_THRESHOLD: float = 0.8  # method 2 confidence below this escalates to the agent
+
+
 @dataclass(frozen=True)
 class HybridWeights:
     """Linear fusion weights for the per-signal scores of :class:`HybridMatcher`.
