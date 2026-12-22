@@ -18,6 +18,7 @@ import os
 import threading
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -164,9 +165,30 @@ class OpenAIClient(LLMClient):
         return result
 
 
+def resolve_provider(env: Mapping[str, str]) -> str | None:
+    """Which LLM provider to use: ``LLM_PROVIDER`` if set, else whichever API key is present
+    (Anthropic first, then OpenAI), else ``None`` (no LLM configured)."""
+    explicit = env.get("LLM_PROVIDER", "").strip().lower()
+    if explicit:
+        return explicit
+    if env.get("ANTHROPIC_API_KEY", "").strip():
+        return "anthropic"
+    if env.get("OPENAI_API_KEY", "").strip():
+        return "openai"
+    return None
+
+
+def configured_provider() -> str | None:
+    """``resolve_provider`` over the process environment plus the local ``.env`` file."""
+    from dotenv import load_dotenv
+
+    load_dotenv(PROJECT_ROOT / ".env")
+    return resolve_provider(os.environ)
+
+
 def make_llm_client(provider: str | None = None, model: str | None = None) -> LLMClient:
-    """Factory: ``provider`` from the argument or ``LLM_PROVIDER`` env (openai | anthropic)."""
-    provider = (provider or os.getenv("LLM_PROVIDER", "anthropic")).lower()
+    """Factory: ``provider`` from the argument, else auto-detected (see ``resolve_provider``)."""
+    provider = (provider or configured_provider() or "anthropic").lower()
     if provider == "openai":
         return OpenAIClient(model=model or DEFAULT_MODEL)
     if provider == "anthropic":

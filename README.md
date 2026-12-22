@@ -25,8 +25,9 @@ requirements (`seed=42`).
 Two findings matter more than the table itself:
 
 - **The data has a ceiling.** In 82 groups of *identical* requirement texts the historical answer
-  differs, so no method can exceed 89.8 % top-1 on this data, and 16 % of the test rows contradict an
-  identical training row. The missing information is project context, not model capability — a
+  differs, so no method can exceed 89.8 % top-1 on this data. On the test set, 32 of 200 rows
+  contradict an identical training row, which caps any method at 84 %; on the 168 answerable rows
+  method 2 reaches 64.3 %. The missing information is project context, not model capability — a
   stronger LLM (Claude Sonnet 5.5) did not do better than the small one on the hard cases.
 - **The reranker's confidence is calibrated.** When method 2 says confidence ≥ 0.8 (about half of
   all requests) it is right 85.7 % of the time; below that, 26 %. In practice that means half the
@@ -66,9 +67,9 @@ against the catalog. In production it only handles the requirements method 2 is 
 
 ```bash
 pip install -r requirements.txt
-cp .env.example .env                      # add ANTHROPIC_API_KEY for methods 2 and 3 (optional)
+cp .env.example .env                      # ANTHROPIC_API_KEY or OPENAI_API_KEY (optional, see below)
 
-python -m unittest discover -s tests -t . # 25 tests, no API key needed
+python -m unittest discover -s tests -t . # 27 tests, no API key needed
 python -m experiments.data_analysis       # data profile and the accuracy ceiling
 python -m experiments.method1_hybrid      # ~2 min on a laptop CPU
 python -m experiments.method2_rerank      # LLM answers are cached in .cache/, re-runs cost $0
@@ -82,6 +83,13 @@ from src.tasks import predict_product_id_agentic   # method 3
 
 predict_product_id(df)   # df with "requirement" and "requirement_detail" -> list of product_ids, same order
 ```
+
+The default `predict_product_id` picks its LLM from the keys it finds: Claude if
+`ANTHROPIC_API_KEY` is set (the benchmarked setup), otherwise OpenAI if `OPENAI_API_KEY` is set
+(`gpt-4.1-mini`, not benchmarked because the provided key had no credit), otherwise it serves
+method 1 directly without attempting any API call. Accuracy figures are fractions in this
+repository (0.575 = 57.5 %); note that the provided `evaluate.py` docstring calls its return
+value a percentage, but it returns a fraction.
 
 ## Repository layout
 

@@ -25,6 +25,15 @@ in the training data, and for **32 of them (16 % of the test set) the training l
 product**. The labels reflect project context (which series a tender used) that is not in the text.
 This explains the plateau of methods 2-3 and motivates the data-side next steps.
 
+| Hold-out split | rows | method 1 | method 2 | method 3 (cascade) |
+|---|---|---|---|---|
+| all test rows | 200 | 0.520 | 0.575 | 0.570 |
+| answerable (no contradicting identical training row) | 168 | 0.595 | 0.643 | 0.631 |
+| contradicted by an identical training row | 32 | 0.125 | 0.219 | 0.250 |
+
+Best possible score on this test set: 0.840. Reusing the most frequent historical label for texts
+seen verbatim lowers method 2 from 0.575 to 0.555, because those historical labels disagree.
+
 ## Evaluation protocol (shared by all methods)
 
 - **Fixed hold-out**: 80 % train (800) / 20 % test (200), `seed=42` (`src/evaluate.py::holdout_split`).
@@ -212,7 +221,7 @@ Method 1 is the free, offline fallback; method 3 is kept for interactive / vague
 ```bash
 pip install -r requirements.txt
 cp .env.example .env                       # add ANTHROPIC_API_KEY for methods 2-3
-python -m unittest discover -s tests -t .  # 25 tests, no API key needed
+python -m unittest discover -s tests -t .  # 27 tests, no API key needed
 python -m experiments.method1_hybrid       # ~2 min, CPU only
 python -m experiments.method2_rerank       # LLM calls cached in .cache/
 python -m experiments.method3_agent

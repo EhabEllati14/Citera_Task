@@ -38,3 +38,34 @@ class DeliverableContractTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProviderSelectionTest(unittest.TestCase):
+    def test_resolve_provider(self) -> None:
+        from src.llm import resolve_provider
+
+        self.assertIsNone(resolve_provider({}))
+        self.assertIsNone(resolve_provider({"OPENAI_API_KEY": "  "}))
+        self.assertEqual(resolve_provider({"OPENAI_API_KEY": "k"}), "openai")  # the challenge's setup
+        self.assertEqual(resolve_provider({"OPENAI_API_KEY": "k", "ANTHROPIC_API_KEY": "k"}), "anthropic")
+        self.assertEqual(resolve_provider({"ANTHROPIC_API_KEY": "k", "LLM_PROVIDER": "OpenAI"}), "openai")
+
+    def test_default_without_any_key_serves_method1_without_api_calls(self) -> None:
+        from unittest import mock
+
+        import src.tasks as tasks
+
+        queries = load_requirements().drop(columns="product_id").head(5)
+        tasks._production_method2.cache_clear()
+        tasks._production_method3.cache_clear()
+        try:
+            with (
+                mock.patch("src.llm.configured_provider", return_value=None),
+                mock.patch("src.llm.make_llm_client", side_effect=AssertionError("no LLM client may be built")),
+            ):
+                expected = list(predict_product_id_hybrid(queries))
+                self.assertEqual(list(predict_product_id(queries)), expected)
+                self.assertEqual(list(tasks.predict_product_id_agentic(queries)), expected)
+        finally:
+            tasks._production_method2.cache_clear()
+            tasks._production_method3.cache_clear()
