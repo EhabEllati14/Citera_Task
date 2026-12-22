@@ -20,7 +20,8 @@ ways to automate that lookup, each one adding a layer on top of the previous one
 
 The most important result is about the data rather than the models: identical requirement texts
 were historically answered with different products in 82 cases, which caps any method at **89.8 %**
-on this data, and 16 % of the test set contradicts an identical training example. The remaining
+on this data; on our test set 32 of 200 rows contradict an identical training example, which caps
+any method at 84 % there. On the 168 answerable test rows, method 2 is right 64.3 % of the time. The remaining
 errors are mostly vendor-neutral texts that never name a product series; the decision depended on
 project context that the data does not contain. A larger model did not help on those cases.
 
@@ -77,6 +78,8 @@ A fair comparison was the first thing I built, before any model:
   upper bound for anything that reranks those k), MRR, plus cost and latency per request.
 - **Robustness:** a 5-fold cross-validation over all 1,000 rows for method 1, because 200 test rows
   carry roughly ±3.5 points of noise. I treat differences smaller than that as ties.
+- **Units:** accuracy is reported as a fraction (0.575 = 57.5 %). The provided `evaluate.py`
+  docstring says "percentage" but the function returns a fraction; I kept the provided code as is.
 - **Regression gate:** a test in CI fits method 1 on the training split and fails the build if
   held-out accuracy drops below 45 %, measured with the provided, unmodified evaluator.
 
@@ -106,6 +109,13 @@ training rows; then a gradient-boosted classifier that re-scores the top 50 cand
 features (each signal's score, rank and gap to the best). The learned version can express rules a
 weighted sum cannot, such as "trust the cited order number unless the headline says *WC-Sitz* and
 the number belongs to a toilet".
+
+**Partial coverage and how it extends.** The brief allows a method that only works for a subset of
+products. Method 1 covers the whole catalog by construction: the catalog signals score every
+product, including the 158 that appear only once in the labels and products never ordered before
+(34.9 % top-1 on test rows whose product is absent from the training history, 56.7 % when it is
+present). New products are covered the moment they are added to `products.csv`, and every new
+labelled answer improves the history signal immediately, without retraining.
 
 **Results.** 52.0 % top-1 and 84 % recall@20, against 17.5 % for keyword search alone. Removing the
 order-number signal costs 11 points, removing past requirements 4, every other signal 1–2. In
@@ -191,7 +201,8 @@ section 3 predicts.
 | Explains its decision | signal scores | one-line reason | full tool trace |
 | Works offline | yes | falls back to method 1 | falls back to method 1 |
 
-**Deploy method 2**, with this operating model:
+**Deploy method 2**, with this operating model (the deployed code selects Claude or OpenAI from
+the configured key and serves method 1 when neither is available):
 
 - **Auto-answer** requirements with confidence ≥ 0.8 — about half of the volume at ~86 % accuracy.
 - **Assisted review** for the rest: the specialist sees the reranker's pick, its reason and method
@@ -223,7 +234,7 @@ method was then built on its own branch and merged through a pull request only a
 | #6 | `chore/quality-and-docs` | lint gate, code-quality pass, this report | — |
 
 **Continuous integration.** GitHub Actions runs on every pull request and push to `main`, on Python
-3.11 and 3.12: ruff lint and format check, byte-compilation, and 25 tests:
+3.11 and 3.12: ruff lint and format check, byte-compilation, and 27 tests:
 
 - unit tests of preprocessing, every retriever's output contract and the metrics;
 - contract tests of every matcher: same length and order as the input, valid IDs, empty input,

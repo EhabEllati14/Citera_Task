@@ -68,6 +68,9 @@ STOPWORDS: frozenset[str] = frozenset(
 # claude-haiku-5-5 without few-shot scored best (0.575 acc@1, $0.11 / 200 requests);
 # claude-opus-5-5 on the same 200 rows: 0.600 (+2.5 pts, within noise) at ~35x the cost.
 RERANK_MODEL: str = "claude-haiku-5-5"
+# Used only when no Anthropic key is configured but an OpenAI key is (e.g. the challenge's
+# provided OPENAI_API_KEY). Not benchmarked here: the provided key had no remaining credit.
+RERANK_MODEL_OPENAI: str = "gpt-4.1-mini"
 RERANK_TOP_K: int = 20
 RERANK_FEW_SHOT: int = 0  # few-shot examples did not help (0.560 with 3 vs 0.575 without)
 
