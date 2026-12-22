@@ -1,5 +1,30 @@
 # Product Matching — Solution & Results
 
+## Data analysis (task 1)
+
+Reproduce: `python -m experiments.data_analysis` → `results/data_analysis.txt`. The raw CSVs are
+never modified: all cleaning happens in code (`src/preprocessing.py`), so exactly the same
+transformations apply to new, unseen requirements at prediction time.
+
+| Finding | Number | Handling |
+|---|---|---|
+| Catalog / requirements / distinct targets | 2 180 / 1 000 / 318 | — |
+| Targets seen only once | 158 | catalog retrievers generalise to unseen products |
+| product_id with leading zeros / letters (`0014220000`, `45620900A1`) | lengths 10-15 | ids always read as text |
+| Products with an identical description to another one (variants) | 328 | name + id suffix kept; prior breaks ties |
+| Missing `requirement` / `requirement_detail` | 1 / 27 | NaN-safe text assembly |
+| Non-breaking spaces, umlauts, catalog abbreviations (HWB, ÜL, HLB) | 3 089 nbsp | NFKC, umlaut folding, abbreviation expansion |
+| Exact target id written in the text | 23.6 % | exact / prefix / dotted code matching |
+| Texts citing several catalog ids (main item + accessories) | 16 | headline signal + learned fusion decide |
+| **Groups of identical texts with conflicting labels** | **82 groups, 192 rows** | see ceiling below |
+
+**Accuracy ceiling.** Identical requirement texts are labeled with different products in 82 of
+131 duplicate groups. A deterministic matcher gives one answer per text, so **no method can exceed
+0.898 acc@1 on this data**. On the hold-out it is sharper: 56 of 200 test rows have an identical text
+in the training data, and for **32 of them (16 % of the test set) the training label is a different
+product**. The labels reflect project context (which series a tender used) that is not in the text.
+This explains the plateau of methods 2-3 and motivates the data-side next steps.
+
 ## Evaluation protocol (shared by all methods)
 
 - **Fixed hold-out**: 80 % train (800) / 20 % test (200), `seed=42` (`src/evaluate.py::holdout_split`).
