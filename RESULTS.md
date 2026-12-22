@@ -109,3 +109,91 @@ to stay within budget, so this comparison is indicative only (n = 20).
 **Pros:** biggest accuracy gain per dollar, explainable (a reason per decision), robust fallback,
 calibrated confidence. **Cons:** API dependency and latency (0.3 s vs. 3 ms), small per-request
 cost, bounded by stage-1 recall.
+
+## Method 3 — Agentic retrieval (tool-using LLM) and confidence cascade
+
+**Idea.** Methods 1-2 can only choose among the retrieved top-20; for 32/200 test rows (16 %) the
+right product is not in that list. The agent is not bound to a fixed list: seeded with the method 1
+shortlist, it can `search_catalog` (its own reformulated query), `filter_catalog` (exact keywords,
+e.g. `["vero", "1200"]`), `get_product`, and must `submit_answer` with an id that exists in the
+catalog (unknown ids are rejected and the model retries).
+
+**Production pattern — cascade.** Method 2 answers; only requirements with confidence < 0.8
+(47.5 %) are escalated to the agent, with the first-pass pick as a hint. Agent tokens are spent
+exactly where method 2 is unreliable (26 % accuracy on those rows).
+
+**Safety & cost controls.** Hand-written tool loop (explicit control the SDK runner does not give):
+hard cap of 6 turns, "submit now" instruction on the last turn, prompt budget of 4 tool calls,
+strict tool schemas, catalog validation of the answer, fallback to the previous stage on any API
+failure / text-only answer / exhausted turns, disk cache, cost accounting, injectable backend
+(scripted fake in tests).
+
+### Results (same hold-out, n = 200, agent = claude-haiku-5-5)
+
+| Variant | acc@1 | recall@5 | MRR | cost / 200 req | notes |
+|---|---|---|---|---|---|
+| method 2 (reference) | 0.575 | 0.780 | 0.665 | $0.11 | |
+| method 3a: agent alone | 0.570 | 0.770 | 0.659 | $0.21 | 1.84 turns avg, 0.8 s/req, 0 % fallbacks |
+| method 3b: cascade (m2 → agent if conf < 0.8) | 0.570 | 0.790 | 0.661 | $0.11 + $0.14 | 47.5 % escalated |
+
+Tool usage over 200 runs: `get_product` 142, `search_catalog` 89, `filter_catalog` 54.
+Stronger agent model: claude-sonnet-5-5 on 20 escalated rows scored 0.35 vs. 0.40 for Haiku
+(method 2: 0.30) at ~20x the cost → not adopted.
+
+**Analysis — an honest negative result.** The agent works as designed (it solved 2 of the 32
+requirements unreachable by methods 1-2) but does not beat method 2 overall (fixed 7, broke 8).
+Inspecting the escalated errors shows why: most are **vendor-neutral tender texts** ("Waschtisch
+Sanitärporzellan", "Handwaschbecken wandhängend", "oder gleichwertig") that name no series, so
+whether D-Code, Starck 3 or DuraStyle was chosen depends on project context that is not in the
+text; others are label inconsistencies (e.g. "Duschwanne Starck Slimline 1600x750" labeled with a
+sound-insulation set). More model capability or more search cannot recover information the input
+does not contain — the ceiling is the data, not the model.
+
+**Pros:** can leave the retrieved list, explainable traces (every tool call logged), handles
+vague requests interactively. **Cons:** ~2x tokens and ~3x latency of method 2, no accuracy gain
+on this data.
+
+---
+
+## Final comparison and recommendation
+
+| Method | acc@1 | recall@5 | MRR | cost / 200 req | latency | LLM |
+|---|---|---|---|---|---|---|
+| BM25 baseline | 0.175 | 0.415 | 0.278 | $0 | ms | no |
+| **1. Hybrid retrieval + learned fusion** | 0.520 | 0.730 | 0.613 | $0 | 3 ms | no |
+| **2. + LLM listwise reranker (Haiku 5.5)** | **0.575** | 0.780 | **0.665** | **$0.11** | 0.3 s | 1 call |
+| **3. Agentic cascade (Haiku 5.5)** | 0.570 | **0.790** | 0.661 | $0.25 | ~0.8 s* | multi-turn |
+
+\* escalated rows only.
+
+**Recommendation: method 2 in production** (`predict_product_id` default) — best accuracy per
+dollar, one call per requirement, calibrated confidence (≥ 0.8 → 85.7 % accurate on half of the
+traffic: auto-accept those, route the rest to a human), and it degrades to method 1 without an API.
+Method 1 is the free, offline fallback; method 3 is kept for interactive / vague requests.
+
+**Highest-value next steps (data, not models):**
+1. **Project context**: requirements of the same tender usually share one series — use the other
+   positions of the project (or the customer's past orders) as a feature; this targets exactly the
+   vendor-neutral errors above.
+2. **Label audit** of inconsistent historical matches (accessory vs. main product).
+3. **Recall** (the stage-2 ceiling): dense multilingual embeddings / a bi-encoder fine-tuned on
+   the labeled pairs as an additional retriever; query rewriting for vague headlines.
+4. **Human-in-the-loop**: log reviewer corrections as new history (the history kNN uses them
+   immediately, no retraining).
+
+## How to run
+
+```bash
+pip install -r requirements.txt
+cp .env.example .env                       # add ANTHROPIC_API_KEY for methods 2-3
+python -m unittest discover -s tests -t .  # 25 tests, no API key needed
+python -m experiments.method1_hybrid       # ~2 min, CPU only
+python -m experiments.method2_rerank       # LLM calls cached in .cache/
+python -m experiments.method3_agent
+```
+
+```python
+from src.tasks import predict_product_id            # method 2 (default)
+from src.tasks import predict_product_id_hybrid     # method 1
+from src.tasks import predict_product_id_agentic    # method 3
+```

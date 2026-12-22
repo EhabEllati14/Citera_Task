@@ -9,7 +9,7 @@ import unittest
 
 from src.evaluate import evaluate_product_prediction, holdout_split
 from src.load_data import load_products, load_requirements
-from src.tasks import build_method1_matcher
+from src.tasks import build_method1_matcher, predict_product_id, predict_product_id_hybrid
 
 MIN_HOLDOUT_ACCURACY = 0.45  # measured: 0.52 (see RESULTS.md)
 
@@ -25,6 +25,14 @@ class Method1RegressionTest(unittest.TestCase):
         train, test = holdout_split(load_requirements())
         accuracy = evaluate_product_prediction(test, build_method1_matcher(train).predict)
         self.assertGreaterEqual(accuracy, MIN_HOLDOUT_ACCURACY)
+
+
+class DeliverableContractTest(unittest.TestCase):
+    def test_deliverables_are_exported_with_required_signature(self) -> None:
+        import inspect
+
+        for fn in (predict_product_id, predict_product_id_hybrid):
+            self.assertEqual(list(inspect.signature(fn).parameters), ["df"])
 
 
 if __name__ == "__main__":
