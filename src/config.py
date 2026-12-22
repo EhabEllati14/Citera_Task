@@ -2,6 +2,7 @@
 
 Every tunable constant lives here so experiments never hard-code values in logic.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -65,7 +66,7 @@ STOPWORDS: frozenset[str] = frozenset(
 
 # Method 2 production choice, from experiments/method2_rerank.py (hold-out, n=200):
 # claude-haiku-5-5 without few-shot scored best (0.575 acc@1, $0.11 / 200 requests);
-# on a 20-row sample claude-opus-5-5 tied Haiku (0.45 vs 0.45) at ~35x the cost.
+# claude-opus-5-5 on the same 200 rows: 0.600 (+2.5 pts, within noise) at ~35x the cost.
 RERANK_MODEL: str = "claude-haiku-5-5"
 RERANK_TOP_K: int = 20
 RERANK_FEW_SHOT: int = 0  # few-shot examples did not help (0.560 with 3 vs 0.575 without)

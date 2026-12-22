@@ -1,3 +1,3 @@
-model,rows,accuracy@1,method1_accuracy@1_same_rows,cost_usd,est_cost_200_rows_usd,output_tokens_per_req,sec_per_req,note
-claude-haiku-5-5,20,0.45,0.35,0.012,0.11,~45,0.3,same first 20 hold-out rows; no few-shot
-claude-opus-5-5,20,0.45,0.35,0.406,4.06,127,0.4,same rows; thinking always on; stopped at 20 rows (budget)
+model,rows,accuracy@1,mrr,method1_accuracy@1,est_cost_200_rows_usd,cost_per_10k_usd,note
+claude-haiku-5-5,200,0.575,0.665,0.520,0.11,5.50,production choice; no few-shot
+claude-opus-5-5,200,0.600,0.676,0.520,4.06,203,+2.5 pts (within +/-3.5 pt noise of n=200) at ~35x cost; cost estimated from a 20-row measurement

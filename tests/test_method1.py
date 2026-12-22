@@ -3,6 +3,7 @@
 Run from the project root:  python -m unittest discover -s tests -v
 Uses a tiny synthetic catalog so the suite runs in about a second.
 """
+
 from __future__ import annotations
 
 import unittest
@@ -10,11 +11,11 @@ import unittest
 import numpy as np
 import pandas as pd
 
+from src.config import RetrievalConfig
 from src.evaluate import evaluate_product_prediction, ranking_metrics
 from src.matchers import HybridMatcher, LearnedFusionMatcher
 from src.preprocessing import extract_codes, extract_dimensions, match_codes, normalize_text
 from src.retrieval import default_retrievers
-from src.config import RetrievalConfig
 
 PRODUCTS = pd.DataFrame(
     {

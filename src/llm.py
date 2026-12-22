@@ -9,6 +9,7 @@
 The API key is read from the environment / a local ``.env`` (git-ignored) and is
 never logged or written to the cache.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -19,7 +20,7 @@ import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from src.config import PROJECT_ROOT
 
@@ -61,18 +62,18 @@ def _is_quota_error(exc: Exception) -> bool:
 class JsonDiskCache:
     """Content-addressed JSON cache: one file per sha256 of the full request."""
 
-    def __init__(self, directory: Optional[Path]) -> None:
+    def __init__(self, directory: Path | None) -> None:
         self.directory = directory
         if directory is not None:
             directory.mkdir(parents=True, exist_ok=True)
 
-    def _path(self, *key_parts: Any) -> Optional[Path]:
+    def _path(self, *key_parts: Any) -> Path | None:
         if self.directory is None:
             return None
         key = json.dumps(key_parts, ensure_ascii=False, sort_keys=True)
         return self.directory / f"{hashlib.sha256(key.encode('utf-8')).hexdigest()}.json"
 
-    def get(self, *key_parts: Any) -> Optional[dict[str, Any]]:
+    def get(self, *key_parts: Any) -> dict[str, Any] | None:
         path = self._path(*key_parts)
         if path is not None and path.exists():
             return json.loads(path.read_text(encoding="utf-8"))
@@ -93,7 +94,7 @@ class LLMClient(ABC):
         self.usage = UsageTracker()
 
     @abstractmethod
-    def complete_json(self, system: str, user: str, schema: Optional[dict] = None) -> dict[str, Any]:
+    def complete_json(self, system: str, user: str, schema: dict | None = None) -> dict[str, Any]:
         """Return the model's reply parsed as a JSON object.
 
         ``schema`` (JSON Schema) is enforced by providers that support structured
@@ -110,7 +111,7 @@ class OpenAIClient(LLMClient):
         temperature: float = 0.0,
         max_retries: int = 4,
         timeout: float = 60.0,
-        cache_dir: Optional[Path] = CACHE_DIR,
+        cache_dir: Path | None = CACHE_DIR,
     ) -> None:
         super().__init__()
         from dotenv import load_dotenv
@@ -130,7 +131,7 @@ class OpenAIClient(LLMClient):
         """Reasoning models (gpt-5*, o*) only accept the default temperature."""
         return not self.model.startswith(("gpt-5", "o1", "o3", "o4"))
 
-    def complete_json(self, system: str, user: str, schema: Optional[dict] = None) -> dict[str, Any]:
+    def complete_json(self, system: str, user: str, schema: dict | None = None) -> dict[str, Any]:
         key = ("openai", self.model, self.temperature, system, user)
         cached = self._cache.get(*key)
         if cached is not None:
@@ -163,7 +164,7 @@ class OpenAIClient(LLMClient):
         return result
 
 
-def make_llm_client(provider: Optional[str] = None, model: Optional[str] = None) -> LLMClient:
+def make_llm_client(provider: str | None = None, model: str | None = None) -> LLMClient:
     """Factory: ``provider`` from the argument or ``LLM_PROVIDER`` env (openai | anthropic)."""
     provider = (provider or os.getenv("LLM_PROVIDER", "anthropic")).lower()
     if provider == "openai":

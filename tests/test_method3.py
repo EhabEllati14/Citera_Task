@@ -1,9 +1,11 @@
 """Unit tests for the agent (method 3) and the cascade, with a scripted fake backend."""
+
 from __future__ import annotations
 
 import unittest
+from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Any, Callable
+from typing import Any
 
 import pandas as pd
 
@@ -71,7 +73,9 @@ class AgentLoopTest(unittest.TestCase):
         def script(turn, messages):
             if turn == 1:
                 return reply(tool_use("filter_catalog", {"keywords": ["d-code"]}))
-            return reply(tool_use("submit_answer", {"product_id": "0067310000", "confidence": 0.9, "reason": "ok"}, "t2"))
+            return reply(
+                tool_use("submit_answer", {"product_id": "0067310000", "confidence": 0.9, "reason": "ok"}, "t2")
+            )
 
         agent, backend = make_agent(script)
         self.assertEqual(agent.predict(QUERY), ["0067310000"])
@@ -92,7 +96,9 @@ class AgentLoopTest(unittest.TestCase):
         self.assertIn("Unknown product_id", backend.calls[1][-1]["content"][0]["content"])
 
     def test_respects_max_turns_and_falls_back(self) -> None:
-        agent, backend = make_agent(lambda t, m: reply(tool_use("search_catalog", {"query": "x"}, f"t{t}")), max_turns=3)
+        agent, backend = make_agent(
+            lambda t, m: reply(tool_use("search_catalog", {"query": "x"}, f"t{t}")), max_turns=3
+        )
         baseline = LearnedFusionMatcher(n_candidates=5, n_folds=3).fit(PRODUCTS, HISTORY).predict(QUERY)
         self.assertEqual(agent.predict(QUERY), baseline)
         self.assertEqual(len(backend.calls), 3)  # hard iteration cap
@@ -113,9 +119,13 @@ class AgentLoopTest(unittest.TestCase):
 class CascadeTest(unittest.TestCase):
     def _cascade(self, confidence: float) -> tuple[CascadeMatcher, ScriptedBackend]:
         llm = FakeLLM(lambda p: {**pick_product("2527090000")(p), "confidence": confidence})
-        reranker = LLMRerankMatcher(llm, retriever=LearnedFusionMatcher(n_candidates=5, n_folds=3), top_k=5, max_workers=1)
+        reranker = LLMRerankMatcher(
+            llm, retriever=LearnedFusionMatcher(n_candidates=5, n_folds=3), top_k=5, max_workers=1
+        )
         backend = ScriptedBackend(
-            lambda t, m: reply(tool_use("submit_answer", {"product_id": "0067310000", "confidence": 0.9, "reason": "r"}))
+            lambda t, m: reply(
+                tool_use("submit_answer", {"product_id": "0067310000", "confidence": 0.9, "reason": "r"})
+            )
         )
         agent = AgentMatcher(backend, max_workers=1, cache_dir=None)
         return CascadeMatcher(reranker, agent, threshold=0.8).fit(PRODUCTS, HISTORY), backend

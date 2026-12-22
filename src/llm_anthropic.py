@@ -6,12 +6,13 @@
 * The SDK handles retries with backoff; billing errors are not retried.
 * Responses are cached on disk like the OpenAI client (re-runs are free).
 """
+
 from __future__ import annotations
 
 import json
 import os
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from src.config import PROJECT_ROOT
 from src.llm import CACHE_DIR, JsonDiskCache, LLMClient
@@ -30,7 +31,7 @@ class AnthropicClient(LLMClient):
         max_tokens: int = 4096,
         max_retries: int = 4,
         timeout: float = 120.0,
-        cache_dir: Optional[Path] = CACHE_DIR,
+        cache_dir: Path | None = CACHE_DIR,
     ) -> None:
         super().__init__()
         import anthropic
@@ -43,7 +44,7 @@ class AnthropicClient(LLMClient):
         self._client = anthropic.Anthropic(max_retries=max_retries, timeout=timeout)
         self._cache = JsonDiskCache(cache_dir)
 
-    def complete_json(self, system: str, user: str, schema: Optional[dict] = None) -> dict[str, Any]:
+    def complete_json(self, system: str, user: str, schema: dict | None = None) -> dict[str, Any]:
         key = ("anthropic", self.model, self.effort, system, user, schema)
         cached = self._cache.get(*key)
         if cached is not None:

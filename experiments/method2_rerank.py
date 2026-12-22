@@ -6,6 +6,7 @@ Run from the project root (needs OPENAI_API_KEY in .env):
 Same fixed hold-out as method 1 (fit on train, score the 200 test rows once).
 LLM answers are cached on disk, so re-running is free and reproducible.
 """
+
 from __future__ import annotations
 
 import os
@@ -24,7 +25,9 @@ TOP_K = 20
 MAX_FALLBACK_RATE = 0.05  # more failures than this means the run is not a valid LLM evaluation
 PROVIDER = os.getenv("LLM_PROVIDER", "anthropic")
 # Models compared (comma-separated); the first one also gets the few-shot ablation.
-_DEFAULT_MODELS = "claude-opus-5-5,claude-haiku-5-5" if PROVIDER == "anthropic" else "gpt-4.1-mini"
+# Default is the cheap production model only; expensive models must be requested explicitly
+# (e.g. RERANK_MODELS=claude-haiku-5-5,claude-opus-5-5) so a re-run never spends money by surprise.
+_DEFAULT_MODELS = "claude-haiku-5-5" if PROVIDER == "anthropic" else "gpt-4.1-mini"
 MODELS = [m.strip() for m in os.getenv("RERANK_MODELS", _DEFAULT_MODELS).split(",") if m.strip()]
 # Published list prices, USD per 1M tokens (input, output). Unknown models: cost not reported.
 PRICES = {
@@ -93,11 +96,16 @@ def main() -> None:
     fixed = ((d.pred == d.product_id) & (d.stage1_top1 != d.product_id)).sum()
     broken = ((d.pred != d.product_id) & (d.stage1_top1 == d.product_id)).sum()
     reachable = d.in_top20.sum()
-    print(f"\nrerank vs stage 1: fixed {fixed}, broke {broken}; "
-          f"accuracy among rows whose answer is in the top-20: {(d.pred == d.product_id)[d.in_top20].mean():.3f} (n={reachable})")
+    reachable_acc = (d.pred == d.product_id)[d.in_top20].mean()
+    print(
+        f"\nrerank vs stage 1: fixed {fixed}, broke {broken}; "
+        f"accuracy among rows whose answer is in the top-20: {reachable_acc:.3f} (n={reachable})"
+    )
     high = d.confidence >= 0.8
-    print(f"confidence >= 0.8: {high.mean():.1%} of rows, accuracy {(d.pred == d.product_id)[high].mean():.3f}; "
-          f"below: accuracy {(d.pred == d.product_id)[~high].mean():.3f}")
+    print(
+        f"confidence >= 0.8: {high.mean():.1%} of rows, accuracy {(d.pred == d.product_id)[high].mean():.3f}; "
+        f"below: accuracy {(d.pred == d.product_id)[~high].mean():.3f}"
+    )
 
     RESULTS_DIR.mkdir(exist_ok=True)
     table.round(4).to_csv(RESULTS_DIR / "method2_results.csv")
