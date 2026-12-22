@@ -15,17 +15,25 @@ import pandas as pd
 
 from src.config import RESULTS_DIR
 from src.evaluate import holdout_split, ranking_metrics
-from src.llm import OpenAIClient
+from src.llm import make_llm_client
 from src.load_data import load_products, load_requirements
 from src.matchers import LearnedFusionMatcher
 from src.rerankers import LLMRerankMatcher
 
 TOP_K = 20
 MAX_FALLBACK_RATE = 0.05  # more failures than this means the run is not a valid LLM evaluation
+PROVIDER = os.getenv("LLM_PROVIDER", "anthropic")
 # Models compared (comma-separated); the first one also gets the few-shot ablation.
-MODELS = [m.strip() for m in os.getenv("RERANK_MODELS", "gpt-4.1-mini").split(",") if m.strip()]
+_DEFAULT_MODELS = "claude-opus-5-5,claude-haiku-5-5" if PROVIDER == "anthropic" else "gpt-4.1-mini"
+MODELS = [m.strip() for m in os.getenv("RERANK_MODELS", _DEFAULT_MODELS).split(",") if m.strip()]
 # Published list prices, USD per 1M tokens (input, output). Unknown models: cost not reported.
-PRICES = {"gpt-4.1-mini": (0.40, 1.60), "gpt-4.1": (2.00, 8.00), "gpt-4o-mini": (0.15, 0.60)}
+PRICES = {
+    "claude-opus-5-5": (4.00, 20.00),
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-haiku-5-5": (0.10, 0.50),
+    "gpt-4.1-mini": (0.40, 1.60),
+    "gpt-4.1": (2.00, 8.00),
+}
 
 
 def main() -> None:
@@ -43,7 +51,7 @@ def main() -> None:
     variants.insert(1, (f"method 2: rerank top-20, no few-shot [{MODELS[0]}]", MODELS[0], 0))
     decisions_out = None
     for label, model, n_examples in variants:
-        llm = OpenAIClient(model=model)
+        llm = make_llm_client(PROVIDER, model)
         matcher = LLMRerankMatcher(llm, retriever=retriever, top_k=TOP_K, n_examples=n_examples)
         matcher.fit(products, refit_retriever=False)
         start = time.perf_counter()

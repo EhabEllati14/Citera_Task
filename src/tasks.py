@@ -46,18 +46,18 @@ def predict_product_id_hybrid(df: pd.DataFrame) -> Iterable[str]:
 
 
 def build_method2_matcher(labeled: Optional[pd.DataFrame] = None) -> LLMRerankMatcher:
-    """Method 2 (method 1 candidates + LLM listwise reranker); needs OPENAI_API_KEY."""
-    from src.llm import OpenAIClient  # imported lazily: method 1 must work without the SDK/key
+    """Method 2 (method 1 candidates + LLM listwise reranker); needs an LLM key (LLM_PROVIDER=anthropic|openai)."""
+    from src.llm import make_llm_client  # imported lazily: method 1 must work without the SDK/key
 
-    return LLMRerankMatcher(OpenAIClient()).fit(load_products(), labeled)
+    return LLMRerankMatcher(make_llm_client()).fit(load_products(), labeled)
 
 
 @lru_cache(maxsize=1)
 def _production_method2() -> LLMRerankMatcher:
-    from src.llm import OpenAIClient
+    from src.llm import make_llm_client
 
     # Reuse the fitted method 1 model as stage 1 instead of fitting a second copy.
-    return LLMRerankMatcher(OpenAIClient(), retriever=_production_method1()).fit(
+    return LLMRerankMatcher(make_llm_client(), retriever=_production_method1()).fit(
         load_products(), refit_retriever=False
     )
 

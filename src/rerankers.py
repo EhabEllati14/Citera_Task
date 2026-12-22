@@ -46,6 +46,18 @@ Answer with JSON only: {"choice": <candidate index>, "confidence": <0..1>, "reas
 
 _MAX_DETAIL_CHARS = 1500
 
+# Enforced by providers with structured outputs (Claude); a hint for JSON-mode providers.
+RERANK_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "choice": {"type": "integer"},
+        "confidence": {"type": "number"},
+        "reason": {"type": "string"},
+    },
+    "required": ["choice", "confidence", "reason"],
+    "additionalProperties": False,
+}
+
 
 @dataclass(frozen=True)
 class RerankDecision:
@@ -117,7 +129,9 @@ class LLMRerankMatcher(ProductMatcher):
     def _decide(self, requirement: pd.Series, candidates: list[Candidate], examples: pd.DataFrame) -> RerankDecision:
         fallback = RerankDecision(candidates[0].product_id, 0.0, "fallback: retrieval top-1", True)
         try:
-            answer = self.llm.complete_json(SYSTEM_PROMPT, self.build_prompt(requirement, candidates, examples))
+            answer = self.llm.complete_json(
+                SYSTEM_PROMPT, self.build_prompt(requirement, candidates, examples), schema=RERANK_SCHEMA
+            )
             choice = int(answer["choice"])
             if not 0 <= choice < len(candidates):
                 return fallback

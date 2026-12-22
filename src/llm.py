@@ -58,6 +58,32 @@ def _is_quota_error(exc: Exception) -> bool:
     return getattr(exc, "code", None) in _QUOTA_ERRORS or kind in _QUOTA_ERRORS
 
 
+class JsonDiskCache:
+    """Content-addressed JSON cache: one file per sha256 of the full request."""
+
+    def __init__(self, directory: Optional[Path]) -> None:
+        self.directory = directory
+        if directory is not None:
+            directory.mkdir(parents=True, exist_ok=True)
+
+    def _path(self, *key_parts: Any) -> Optional[Path]:
+        if self.directory is None:
+            return None
+        key = json.dumps(key_parts, ensure_ascii=False, sort_keys=True)
+        return self.directory / f"{hashlib.sha256(key.encode('utf-8')).hexdigest()}.json"
+
+    def get(self, *key_parts: Any) -> Optional[dict[str, Any]]:
+        path = self._path(*key_parts)
+        if path is not None and path.exists():
+            return json.loads(path.read_text(encoding="utf-8"))
+        return None
+
+    def put(self, value: dict[str, Any], *key_parts: Any) -> None:
+        path = self._path(*key_parts)
+        if path is not None:
+            path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+
+
 class LLMClient(ABC):
     """Minimal interface: one JSON-returning chat completion."""
 
@@ -67,8 +93,12 @@ class LLMClient(ABC):
         self.usage = UsageTracker()
 
     @abstractmethod
-    def complete_json(self, system: str, user: str) -> dict[str, Any]:
-        """Return the model's reply parsed as a JSON object."""
+    def complete_json(self, system: str, user: str, schema: Optional[dict] = None) -> dict[str, Any]:
+        """Return the model's reply parsed as a JSON object.
+
+        ``schema`` (JSON Schema) is enforced by providers that support structured
+        outputs; others treat it as a hint and rely on JSON mode.
+        """
 
 
 class OpenAIClient(LLMClient):
@@ -93,26 +123,19 @@ class OpenAIClient(LLMClient):
         self.temperature = temperature
         self.max_retries = max_retries
         self._client = OpenAI(timeout=timeout, max_retries=0)  # retries handled below
-        self._cache_dir = cache_dir
-        if cache_dir is not None:
-            cache_dir.mkdir(parents=True, exist_ok=True)
+        self._cache = JsonDiskCache(cache_dir)
 
     @property
     def supports_temperature(self) -> bool:
         """Reasoning models (gpt-5*, o*) only accept the default temperature."""
         return not self.model.startswith(("gpt-5", "o1", "o3", "o4"))
 
-    def _cache_path(self, system: str, user: str) -> Optional[Path]:
-        if self._cache_dir is None:
-            return None
-        key = json.dumps([self.model, self.temperature, system, user], ensure_ascii=False)
-        return self._cache_dir / f"{hashlib.sha256(key.encode('utf-8')).hexdigest()}.json"
-
-    def complete_json(self, system: str, user: str) -> dict[str, Any]:
-        path = self._cache_path(system, user)
-        if path is not None and path.exists():
+    def complete_json(self, system: str, user: str, schema: Optional[dict] = None) -> dict[str, Any]:
+        key = ("openai", self.model, self.temperature, system, user)
+        cached = self._cache.get(*key)
+        if cached is not None:
             self.usage.add(cached=True)
-            return json.loads(path.read_text(encoding="utf-8"))
+            return cached
 
         from openai import APIConnectionError, APITimeoutError, InternalServerError, RateLimitError
 
@@ -136,6 +159,17 @@ class OpenAIClient(LLMClient):
         usage = response.usage
         self.usage.add(prompt=usage.prompt_tokens if usage else 0, completion=usage.completion_tokens if usage else 0)
         result = json.loads(response.choices[0].message.content or "{}")
-        if path is not None:
-            path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+        self._cache.put(result, *key)
         return result
+
+
+def make_llm_client(provider: Optional[str] = None, model: Optional[str] = None) -> LLMClient:
+    """Factory: ``provider`` from the argument or ``LLM_PROVIDER`` env (openai | anthropic)."""
+    provider = (provider or os.getenv("LLM_PROVIDER", "anthropic")).lower()
+    if provider == "openai":
+        return OpenAIClient(model=model or DEFAULT_MODEL)
+    if provider == "anthropic":
+        from src.llm_anthropic import DEFAULT_CLAUDE_MODEL, AnthropicClient
+
+        return AnthropicClient(model=model or DEFAULT_CLAUDE_MODEL)
+    raise ValueError(f"Unknown LLM provider: {provider!r}")

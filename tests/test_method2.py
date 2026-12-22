@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 import unittest
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 import pandas as pd
 
@@ -23,7 +23,7 @@ class FakeLLM(LLMClient):
         self.responder = responder
         self.prompts: list[str] = []
 
-    def complete_json(self, system: str, user: str) -> dict[str, Any]:
+    def complete_json(self, system: str, user: str, schema: Optional[dict] = None) -> dict[str, Any]:
         self.prompts.append(user)
         self.usage.add()
         result = self.responder(user)
