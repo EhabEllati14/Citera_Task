@@ -218,6 +218,22 @@ the configured key and serves method 1 when neither is available):
 Method 1 remains the zero-cost fallback and the candidate generator. Method 3 is worth keeping for an
 interactive assistant where a specialist asks follow-up questions, but not for batch matching.
 
+### Approaches considered but not built
+
+The brief asks to compare approaches, not to implement all of them. These are the alternatives I
+weighed, and why each one did not make the cut for the three-hour budget.
+
+| Approach | What it is | Why not built (or not alone) |
+|---|---|---|
+| Rules only | Regex on order numbers, series names, dimensions | Built as signals inside method 1. Alone it covers only texts that cite an order number |
+| Supervised classifier over product IDs | Text in, one of ~1,000 classes out | 158 of 318 labelled products occur once and most catalog products never occur, so it cannot predict unseen products. The history kNN signal keeps its benefit without that limit |
+| Dense multilingual embeddings (e.g. `bge-m3`, `multilingual-e5`) | Semantic similarity between text and catalog | Most promising untested addition: it would raise recall@20, the ceiling of the reranker. Blocked by a broken local PyTorch; the design takes it as one more retrieval signal |
+| Cross-encoder reranker (e.g. `bge-reranker-v2-m3`) | A local model that scores each text-product pair | A free, local alternative to the LLM reranker; same PyTorch blocker. Worth a head-to-head against method 2 |
+| Fine-tuned bi-encoder or LLM | Train on the 800 labelled pairs | Too little data for a reliable fine-tune in the time, and the label conflicts would be learned too |
+| LLM over the whole catalog | Put all products in the prompt | Possible with long-context models, but slow and expensive per request, and harder to control than ranking a shortlist |
+| Open-source LLM (e.g. Qwen via Ollama) | Same reranker, no API cost | No GPU on the development laptop; the provider interface would accept it unchanged |
+| Project-level context | Use the other line items of the same tender | Likely the largest gain, but the data has no project identifier and the rows are shuffled |
+
 ## 9. How the work was done
 
 **Plan first.** Before writing code I read the brief, the provided code and the data, profiled
