@@ -154,6 +154,7 @@ class HistoryRetriever(Retriever):
         self._vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=ngram_range, sublinear_tf=True)
         self._history_matrix: Optional[sparse.csr_matrix] = None
         self._history_cols: Optional[np.ndarray] = None  # product column of each past requirement
+        self._history_rows: Optional[pd.DataFrame] = None  # the labeled rows themselves (for few-shot)
 
     def fit(self, products: pd.DataFrame, labeled: Optional[pd.DataFrame] = None) -> "HistoryRetriever":
         self._n_products = len(products)
@@ -165,7 +166,21 @@ class HistoryRetriever(Retriever):
         labeled = labeled[known]
         self._history_matrix = self._vectorizer.fit_transform(_normalized_requirements(labeled))
         self._history_cols = labeled["product_id"].map(col_of).to_numpy()
+        self._history_rows = labeled.reset_index(drop=True)
         return self
+
+    def nearest_examples(self, df: pd.DataFrame, k: int = 3) -> list[pd.DataFrame]:
+        """The ``k`` most similar past labeled requirements per query (best first).
+
+        Used as few-shot examples by the LLM reranker; empty frames without history.
+        """
+        self._check_fitted()
+        if self._history_matrix is None:
+            return [pd.DataFrame() for _ in range(len(df))]
+        sims = (self._vectorizer.transform(_normalized_requirements(df)) @ self._history_matrix.T).toarray()
+        k = min(k, sims.shape[1])
+        top = np.argsort(-sims, axis=1)[:, :k]
+        return [self._history_rows.iloc[row].assign(similarity=sims[q, row]) for q, row in enumerate(top)]
 
     def score(self, df: pd.DataFrame) -> np.ndarray:
         self._check_fitted()
