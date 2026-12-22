@@ -26,7 +26,8 @@ Two findings matter more than the table itself:
 
 - **The data has a ceiling.** In 82 groups of *identical* requirement texts the historical answer
   differs, so no method can exceed 89.8 % top-1 on this data. On the test set, 32 of 200 rows
-  contradict an identical training row, which caps any method at 84 %; on the 168 answerable rows
+  contradict an identical training row (the text cannot say which label is right), so a method
+  that learns from history realistically tops out near 84 % there; on the 168 answerable rows
   method 2 reaches 64.3 %. The missing information is project context, not model capability — a
   stronger LLM (Claude Sonnet 5.5) did not do better than the small one on the hard cases.
 - **The reranker's confidence is calibrated.** When method 2 says confidence ≥ 0.8 (about half of

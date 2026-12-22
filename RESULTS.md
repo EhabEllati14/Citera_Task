@@ -31,7 +31,10 @@ This explains the plateau of methods 2-3 and motivates the data-side next steps.
 | answerable (no contradicting identical training row) | 168 | 0.595 | 0.643 | 0.631 |
 | contradicted by an identical training row | 32 | 0.125 | 0.219 | 0.250 |
 
-Best possible score on this test set: 0.840. Reusing the most frequent historical label for texts
+Realistic best on this test set for a method that learns from history: 0.840 (every answerable row
+right, every contradicted row wrong). The strict oracle bound is 0.975: only 5 test rows conflict
+with an identical *test* row, and a model could in principle guess the minority label on the 32
+contradicted rows, though the text carries no signal for it. Reusing the most frequent historical label for texts
 seen verbatim lowers method 2 from 0.575 to 0.555, because those historical labels disagree.
 
 ## Evaluation protocol (shared by all methods)

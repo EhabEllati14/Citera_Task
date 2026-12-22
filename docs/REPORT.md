@@ -21,7 +21,8 @@ ways to automate that lookup, each one adding a layer on top of the previous one
 The most important result is about the data rather than the models: identical requirement texts
 were historically answered with different products in 82 cases, which caps any method at **89.8 %**
 on this data; on our test set 32 of 200 rows contradict an identical training example, which caps
-any method at 84 % there. On the 168 answerable test rows, method 2 is right 64.3 % of the time. The remaining
+a method that learns from history realistically near 84 % there (the strict oracle bound on the
+test set is 97.5 %, because only 5 test rows conflict with each other). On the 168 answerable test rows, method 2 is right 64.3 % of the time. The remaining
 errors are mostly vendor-neutral texts that never name a product series; the decision depended on
 project context that the data does not contain. A larger model did not help on those cases.
 
