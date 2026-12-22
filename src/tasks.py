@@ -24,8 +24,10 @@ from typing import Iterable, Optional
 
 import pandas as pd
 
+from src.config import RERANK_FEW_SHOT, RERANK_MODEL, RERANK_TOP_K
 from src.load_data import load_products, load_requirements
 from src.matchers import LearnedFusionMatcher
+from src.rerankers import LLMRerankMatcher
 
 
 def build_method1_matcher(labeled: Optional[pd.DataFrame] = None) -> LearnedFusionMatcher:
@@ -42,6 +44,37 @@ def predict_product_id_hybrid(df: pd.DataFrame) -> Iterable[str]:
     """Method 1: hybrid retrieval (BM25 + char TF-IDF + history kNN + codes + dimensions + prior)
     with a learned (gradient-boosted) fusion of the signals. No LLM, ~ms per requirement."""
     return _production_method1().predict(df)
+
+
+def build_method2_matcher(labeled: Optional[pd.DataFrame] = None) -> LLMRerankMatcher:
+    """Method 2 (method 1 candidates + LLM listwise reranker); needs ANTHROPIC_API_KEY in .env."""
+    from src.llm import make_llm_client  # imported lazily: method 1 must work without the SDK/key
+
+    return LLMRerankMatcher(
+        make_llm_client("anthropic", RERANK_MODEL), top_k=RERANK_TOP_K, n_examples=RERANK_FEW_SHOT
+    ).fit(load_products(), labeled)
+
+
+@lru_cache(maxsize=1)
+def _production_method2() -> LLMRerankMatcher:
+    from src.llm import make_llm_client
+
+    # Reuse the fitted method 1 model as stage 1 instead of fitting a second copy.
+    return LLMRerankMatcher(
+        make_llm_client("anthropic", RERANK_MODEL),
+        retriever=_production_method1(),
+        top_k=RERANK_TOP_K,
+        n_examples=RERANK_FEW_SHOT,
+    ).fit(
+        load_products(), refit_retriever=False
+    )
+
+
+def predict_product_id_llm_rerank(df: pd.DataFrame) -> Iterable[str]:
+    """Method 2: method 1 proposes the top-20 candidates; an LLM reads the requirement, the
+    candidates and similar past requirements (few-shot) and picks one. Falls back to the
+    method 1 top-1 on any API or parsing failure."""
+    return _production_method2().predict(df)
 
 
 def predict_product_id(df: pd.DataFrame) -> Iterable[str]:

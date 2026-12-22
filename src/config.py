@@ -63,6 +63,14 @@ STOPWORDS: frozenset[str] = frozenset(
 )
 
 
+# Method 2 production choice, from experiments/method2_rerank.py (hold-out, n=200):
+# claude-haiku-5-5 without few-shot scored best (0.575 acc@1, $0.11 / 200 requests);
+# on a 20-row sample claude-opus-5-5 tied Haiku (0.45 vs 0.45) at ~35x the cost.
+RERANK_MODEL: str = "claude-haiku-5-5"
+RERANK_TOP_K: int = 20
+RERANK_FEW_SHOT: int = 0  # few-shot examples did not help (0.560 with 3 vs 0.575 without)
+
+
 @dataclass(frozen=True)
 class HybridWeights:
     """Linear fusion weights for the per-signal scores of :class:`HybridMatcher`.
