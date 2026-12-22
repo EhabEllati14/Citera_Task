@@ -1,3 +1,67 @@
+# Product Matching — Solution Overview
+
+Three methods that match German tender requirements to Duravit catalog products, built on each
+other and evaluated on the **same leakage-free hold-out** (200 requirements, models fit on the
+other 800). Full analysis, ablations and error analysis: **[RESULTS.md](RESULTS.md)**.
+
+```mermaid
+flowchart LR
+    R[Requirement text] --> P[Preprocessing<br/>umlauts, abbreviations,<br/>order numbers, mm sizes]
+    P --> S1[Method 1: hybrid retrieval<br/>BM25 + char TF-IDF + headline<br/>+ history kNN + codes + dims + prior]
+    S1 --> LTR[Learned fusion<br/>gradient boosting re-ranks top-50]
+    LTR -->|top-20| M2[Method 2: LLM listwise reranker<br/>claude-haiku-5-5]
+    M2 -->|confidence >= 0.8| OUT[product_id]
+    M2 -->|confidence < 0.8| M3[Method 3: tool-using agent<br/>search / filter / get / submit]
+    M3 --> OUT
+    LTR -.->|no API key / failure| OUT
+```
+
+| Method | acc@1 | recall@5 | MRR | cost / 200 req | latency |
+|---|---|---|---|---|---|
+| BM25 baseline | 0.175 | 0.415 | 0.278 | $0 | ms |
+| 1. Hybrid retrieval + learned fusion | 0.520 | 0.730 | 0.613 | $0 | 3 ms |
+| **2. + LLM reranker — default** | **0.575** | 0.780 | **0.665** | $0.11 | 0.3 s |
+| 3. Agentic cascade | 0.570 | **0.790** | 0.661 | $0.25 | ~0.8 s |
+
+**Recommendation:** method 2 in production. Its confidence is calibrated (≥ 0.8 → 85.7 %
+accurate on half of the traffic: auto-accept those, send the rest to review), and it falls back
+to method 1 when no API is available. The remaining errors are mostly vendor-neutral texts that
+name no series, plus label inconsistencies, so they need project context, not a bigger model
+(see RESULTS.md → *Next steps*).
+
+### Repository layout
+
+| Path | Content |
+|---|---|
+| `src/preprocessing.py` | normalisation, abbreviation expansion, order-number and dimension extraction |
+| `src/retrieval.py` | retrievers (Strategy pattern): BM25, char TF-IDF, headline, history kNN, codes, dimensions, prior |
+| `src/matchers.py` | `ProductMatcher` interface, `HybridMatcher`, `LearnedFusionMatcher` (method 1) |
+| `src/llm.py`, `src/llm_anthropic.py` | provider-agnostic LLM client (Claude / OpenAI), structured JSON, cache, cost tracking |
+| `src/rerankers.py` | `LLMRerankMatcher` (method 2) |
+| `src/agent.py` | `AgentMatcher`, `CascadeMatcher` (method 3) |
+| `src/tasks.py` | deliverables: `predict_product_id` (method 2), `_hybrid`, `_llm_rerank`, `_agentic` |
+| `src/evaluate.py` | provided accuracy + recall@k, MRR, fixed hold-out, k-fold |
+| `experiments/` | reproducible experiment per method (baselines, tuning, ablations, model comparison) |
+| `results/` | metrics, per-row decisions, error files, run logs |
+| `tests/` | 25 unit / contract / regression tests (run in GitHub Actions CI, no API key needed) |
+
+### Quick start
+
+```bash
+pip install -r requirements.txt
+cp .env.example .env                       # ANTHROPIC_API_KEY for methods 2-3 (optional)
+python -m unittest discover -s tests -t .
+python -m experiments.method1_hybrid       # then method2_rerank, method3_agent
+```
+
+```python
+from src.tasks import predict_product_id   # list of product_ids, same order as the input rows
+```
+
+---
+
+# Original challenge description
+
 # Data Challenge: Product Matching System
 
 ## Problem Description
